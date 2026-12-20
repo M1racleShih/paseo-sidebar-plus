@@ -1,6 +1,7 @@
 import type { PluginHostSummary, WorkspaceRef } from "@getpaseo/plugin/client";
 import { getPaseoClient } from "@getpaseo/plugin/client";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useHostSession } from "./host-session";
 
 // Derived from the SDK so the plugin builds without @getpaseo/client installed.
 type PaseoApi = ReturnType<typeof getPaseoClient>;
@@ -80,24 +81,30 @@ class DescriptorStore {
 function followHost(store: DescriptorStore, hostId: string): () => void {
   let disposed = false;
   let release: (() => void) | null = null;
-  getPaseoClient(hostId)
-    .workspaces.list({ subscribe: {}, filter: { includeBackground: true } })
-    .then((result) => {
-      const { subscription } = result;
-      const unsubscribe = subscription.subscribe({
-        snapshot: (snapshot) => store.replaceHost(hostId, snapshot.entries),
-        update: (message) => {
-          if (message.type === "workspace_update") store.apply(hostId, message.payload);
-        },
-      });
-      release = () => {
-        unsubscribe();
-        void subscription.release().catch((error) => console.error("[sidebar-plus] feed release failed", error));
-      };
-      if (disposed) release();
-      else store.replaceHost(hostId, result.entries);
-    })
-    .catch((error) => console.error(`[sidebar-plus] workspace feed failed for host ${hostId}`, error));
+  void (async () => {
+    if (disposed) return;
+    const result = await getPaseoClient(hostId).workspaces.list({ subscribe: {}, filter: { includeBackground: true } });
+    const { subscription } = result;
+    if (disposed) {
+      await subscription.release();
+      return;
+    }
+    const unsubscribe = subscription.subscribe({
+      snapshot: (snapshot) => {
+        if (!disposed) store.replaceHost(hostId, snapshot.entries);
+      },
+      update: (message) => {
+        if (!disposed && message.type === "workspace_update") store.apply(hostId, message.payload);
+      },
+    });
+    release = () => {
+      unsubscribe();
+      void subscription.release().catch((error) => console.error("[sidebar-plus] feed release failed", error));
+    };
+    store.replaceHost(hostId, result.entries);
+  })().catch((error) => {
+    if (!disposed) console.error(`[sidebar-plus] workspace feed failed for host ${hostId}`, error);
+  });
   return () => {
     disposed = true;
     release?.();
@@ -107,7 +114,7 @@ function followHost(store: DescriptorStore, hostId: string): () => void {
 
 const DescriptorContext = createContext<DescriptorStore | null>(null);
 
-/** Keeps one live descriptor subscription per online host while mounted. */
+/** Keeps the current partition's online host subscribed while mounted. */
 export function WorkspaceDescriptorFeed({
   hosts,
   children,
@@ -115,9 +122,10 @@ export function WorkspaceDescriptorFeed({
   hosts: readonly PluginHostSummary[];
   children: ReactNode;
 }) {
-  const store = useMemo(() => new DescriptorStore(), []);
+  const session = useHostSession();
+  const store = useMemo(() => new DescriptorStore(), [session.hostId]);
   const onlineIds = hosts
-    .filter((host) => host.status === "online")
+    .filter((host) => host.serverId === session.hostId && host.status === "online")
     .map((host) => host.serverId)
     .sort()
     .join("\n");

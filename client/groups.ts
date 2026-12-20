@@ -1,6 +1,7 @@
-import { useSettings } from "@getpaseo/plugin/client";
+import { useHostDocuments, useOpeningRevision } from "./host-documents";
+import { useHostSession } from "./host-session";
 import { useCallback } from "react";
-import { EMPTY_GROUPS, type Group, type GroupsDocument, groupsSettings, parentOf } from "../shared/groups";
+import { type Group, type GroupsDocument, parentOf } from "../shared/groups";
 
 /** Editable group fields; the id is assigned on create and never changes, the parent changes by moving. */
 export type GroupDraft = Omit<Group, "id" | "parentId">;
@@ -10,20 +11,26 @@ function newGroupId(): string {
 }
 
 /** Host-scoped groups document (shared across devices) plus an atomic updater and group actions. */
-export function useGroups() {
-  const state = useSettings(groupsSettings);
-  const groups = state.status === "ready" ? state.values : EMPTY_GROUPS;
+export function useGroups(editing = false) {
+  const session = useHostSession();
+  const { groups: state } = useHostDocuments();
+  const groups = state.values;
+  const revision = useOpeningRevision(state.revision, editing);
   const update = useCallback(
     (patch: (doc: GroupsDocument) => GroupsDocument): Promise<boolean> => {
-      if (state.status !== "ready") return Promise.resolve(false);
-      return state.save(patch(state.values), state.revision);
+      const next = patch(state.values);
+      if (next === state.values) return Promise.resolve(false);
+      return state.save(next, revision);
     },
-    [state],
+    [state, revision],
   );
   /** Appends a group at the end of the display order; with `parentId`, as the last subgroup of that top-level group. */
   const createGroup = useCallback(
     (draft: GroupDraft, parentId: string | null = null): Promise<boolean> =>
-      update((doc) => ({ ...doc, groups: [...doc.groups, { ...draft, id: newGroupId(), parentId }] })),
+      update((doc) => {
+        if (parentId && !doc.groups.some((g) => g.id === parentId && !g.parentId)) return doc;
+        return { ...doc, groups: [...doc.groups, { ...draft, id: newGroupId(), parentId }] };
+      }),
     [update],
   );
   const updateGroup = useCallback(
@@ -81,19 +88,19 @@ export function useGroups() {
   const moveProject = useCallback(
     (projectKey: string, groupId: string | null): Promise<boolean> =>
       update((doc) => {
+        if (!session.ownsProject(projectKey) || (groupId !== null && !doc.groups.some((g) => g.id === groupId))) return doc;
         const { [projectKey]: _previous, ...rest } = doc.membership;
         return { ...doc, membership: groupId ? { ...rest, [projectKey]: groupId } : rest };
       }),
-    [update],
+    [update, session],
   );
-  /** Moves a group to `index` in the display order (an index among the other groups). */
-  const reorderGroup = useCallback(
-    (id: string, index: number): Promise<boolean> =>
+  /** Update only the slots belonging to the reordered siblings. */
+  const setGroupOrder = useCallback(
+    (ids: readonly string[]): Promise<boolean> =>
       update((doc) => {
-        const moved = doc.groups.find((entry) => entry.id === id);
-        if (!moved) return doc;
-        const others = doc.groups.filter((entry) => entry.id !== id);
-        return { ...doc, groups: [...others.slice(0, index), moved, ...others.slice(index)] };
+        const byId = new Map(doc.groups.map((group) => [group.id, group]));
+        if (ids.length !== byId.size || new Set(ids).size !== ids.length || ids.some((id) => !byId.has(id))) return doc;
+        return { ...doc, groups: ids.map((id) => byId.get(id)!) };
       }),
     [update],
   );
@@ -111,7 +118,7 @@ export function useGroups() {
     deleteGroup,
     moveGroup,
     moveProject,
-    reorderGroup,
+    setGroupOrder,
     setProjectOrder,
   };
 }

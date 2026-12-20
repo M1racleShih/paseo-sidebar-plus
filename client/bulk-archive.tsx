@@ -5,6 +5,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "./group-editor";
 import { type MessageKey, useT } from "./i18n";
+import { useHostSession } from "./host-session";
 import type { ProjectTarget } from "./move-project";
 import { selectPullRequestFields } from "./pull-request-fields";
 import { useMinuteNow } from "./snapshot-fields";
@@ -229,6 +230,8 @@ function BulkArchiveBody({
 }) {
   const t = useT();
   const paseo = usePaseo();
+  const session = useHostSession();
+  const archiving = useRef(false);
   const toast = useToast();
   const now = useMinuteNow();
   const lookup = useDescriptorLookup();
@@ -239,14 +242,15 @@ function BulkArchiveBody({
 
   const inProject = useCallback(
     (workspace: Snapshot) =>
-      workspace.project.key === project.key && workspace.archivingAt === null && (includeBackground || !workspace.background),
-    [project.key, includeBackground],
+      workspace.hostId === session.hostId && workspace.project?.key === project.key && workspace.archivingAt === null && (includeBackground || !workspace.background),
+    [project.key, includeBackground, session.hostId],
   );
-  const workspaces = useWorkspaces({ where: inProject, orderBy: byStatusTime, groupBy: perWorkspace });
-  const byStatus = useWorkspaces({ where: inProject, orderBy: byStatusTime, groupBy: byIndicator });
-  const pinned = useWorkspaces({ where: useCallback((w: Snapshot) => inProject(w) && w.pinnedAt !== null, [inProject]) });
-  const idle = useWorkspaces({ where: useCallback((w: Snapshot) => inProject(w) && isIdle(w, now), [inProject, now]) });
+  const workspaces = useWorkspaces({ hosts: [session.hostId], where: inProject, orderBy: byStatusTime, groupBy: perWorkspace });
+  const byStatus = useWorkspaces({ hosts: [session.hostId], where: inProject, orderBy: byStatusTime, groupBy: byIndicator });
+  const pinned = useWorkspaces({ hosts: [session.hostId], where: useCallback((w: Snapshot) => inProject(w) && w.pinnedAt !== null, [inProject]) });
+  const idle = useWorkspaces({ hosts: [session.hostId], where: useCallback((w: Snapshot) => inProject(w) && isIdle(w, now), [inProject, now]) });
   const matching = useWorkspaces({
+    hosts: [session.hostId],
     where: useCallback(
       (w: Snapshot) =>
         inProject(w) &&
@@ -361,8 +365,10 @@ function BulkArchiveBody({
   };
 
   const archive = async () => {
+    if (archiving.current || session.readOnly || !session.isCurrent()) return;
     const targets: Target[] = [...selected].map((key) => ({ ref: model.refs.get(key)!, title: model.titles.get(key) ?? key }));
     if (targets.length === 0) return;
+    archiving.current = true;
     cancelRef.current = false;
     const total = targets.length;
     let next = 0;
@@ -372,8 +378,16 @@ function BulkArchiveBody({
     setRun({ phase: "running", total, finished: 0, cancelling: false });
     const worker = async () => {
       while (!cancelRef.current && next < targets.length) {
+        if (!session.isCurrent()) {
+          cancelRef.current = true;
+          break;
+        }
         const target = targets[next++]!;
         try {
+          if (target.ref.hostId !== session.hostId) {
+            cancelRef.current = true;
+            throw new Error(t("hostScope.saveError"));
+          }
           const result = await paseo.workspaces.ref(target.ref).archive();
           if (result.error) failures.push({ title: target.title, error: result.error });
           else archived += 1;
@@ -384,7 +398,13 @@ function BulkArchiveBody({
         setRun((current) => (current?.phase === "running" ? { ...current, finished } : current));
       }
     };
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, total) }, worker));
+    try {
+      await session.run(() => Promise.all(Array.from({ length: Math.min(CONCURRENCY, total) }, worker)));
+    } catch (failure) {
+      failures.push({ title: project.title, error: errorText(failure) });
+    } finally {
+      archiving.current = false;
+    }
     const cancelled = total - finished;
     if (failures.length === 0 && cancelled === 0) {
       toast.show(t("bulkArchive.archivedToast", { count: archived }), { variant: "success" });
@@ -551,7 +571,7 @@ function BulkArchiveBody({
         <Button
           label={t("bulkArchive.archiveCount", { count })}
           tone="danger"
-          disabled={count === 0}
+          disabled={count === 0 || session.readOnly || !session.isCurrent()}
           onPress={() => void archive()}
           theme={theme}
         />
@@ -580,22 +600,24 @@ export function BulkArchiveModal({
   theme: PluginTheme;
 }) {
   const t = useT();
+  const session = useHostSession();
   const cancelRef = useRef(false);
   // Closing the sheet stops starting new archives; ones already sent finish on the host.
   useEffect(() => {
-    if (project === null) cancelRef.current = true;
-  }, [project]);
+    if (project === null || session.readOnly || !session.isCurrent()) cancelRef.current = true;
+    return () => { cancelRef.current = true; };
+  }, [project, session.readOnly, session.isCurrent]);
   return (
     <Modal
       title={project ? t("bulkArchive.title", { name: project.title }) : t("bulkArchive.fallbackTitle")}
       icon={project && onBack ? <BackButton onPress={() => onBack(project)} theme={theme} /> : undefined}
-      open={project !== null}
+      open={project !== null && !session.readOnly && session.isCurrent()}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
     >
       <Modal.Content scrollable={false} contentContainerStyle={{ padding: 0, gap: 0 }}>
-        {project ? (
+        {project && !session.readOnly && session.isCurrent() ? (
           <BulkArchiveBody
             key={project.key}
             project={project}

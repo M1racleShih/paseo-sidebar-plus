@@ -1,7 +1,8 @@
 import type { SettingsDefinition } from "@getpaseo/plugin";
 import type { SettingsState } from "@getpaseo/plugin/client";
 import { useEffect, useRef } from "react";
-import type { ZodType, z } from "zod";
+import { useHostSession } from "./host-session";
+import type { ZodType } from "zod";
 
 /** Paseo 0.17.3's revision for a settings document that was never saved, on the host and on a device. */
 const NEVER_SAVED = "missing";
@@ -13,18 +14,22 @@ const NEVER_SAVED = "missing";
  */
 export function useCopyDeviceToHost<Schema extends ZodType>(
   definition: SettingsDefinition<Schema>,
-  host: SettingsState<Schema>,
+  host: Pick<SettingsState<Schema>, "save"> & { revision: string },
   device: SettingsState<ZodType>,
 ): void {
   const tried = useRef(false);
+  const session = useHostSession();
   useEffect(() => {
-    if (tried.current || host.status !== "ready" || device.status !== "ready") return;
+    // A legacy device value has no host provenance. Never migrate on a multi-host device.
+    if (session.scoped || session.readOnly || !session.isCurrent() || session.channel.saving !== null) return;
+    if (tried.current || device.status !== "ready") return;
     if (host.revision !== NEVER_SAVED || device.revision === NEVER_SAVED) return;
-    tried.current = true;
     // Device copies hold version 1 values: migrate them like a stored host value before parsing.
     void Promise.resolve(definition.migrate ? definition.migrate(device.values, 1) : device.values).then((values) => {
       const parsed = definition.schema.safeParse(values);
-      if (parsed.success) void host.save(parsed.data as z.output<Schema>, NEVER_SAVED);
+      if (!session.isCurrent() || session.channel.saving !== null || tried.current) return;
+      tried.current = true;
+      if (parsed.success) void host.save(parsed.data, NEVER_SAVED);
     });
-  }, [definition, host, device]);
+  }, [definition, host, device, session]);
 }

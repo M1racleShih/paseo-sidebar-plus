@@ -43,7 +43,7 @@ export function GroupMenuModal({
   theme: PluginTheme;
 }) {
   const t = useT();
-  const { state, deleteGroup } = useGroups();
+  const { state, deleteGroup } = useGroups(group !== null);
   const { isCollapsed, setCollapsed } = collapse;
   const [page, setPage] = useState<Page>("menu");
   const [busy, setBusy] = useState(false);

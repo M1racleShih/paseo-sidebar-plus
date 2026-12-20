@@ -2,10 +2,11 @@ import type { PluginTheme, PluginWorkspaceSnapshot } from "@getpaseo/plugin";
 import type { WorkspaceRef } from "@getpaseo/plugin/client";
 import { usePaseo, useWorkspace, useWorkspaces } from "@getpaseo/plugin/client";
 import { Icon, Modal, TextInput, copyText, useToast } from "@getpaseo/plugin/client/ui";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "./group-editor";
 import { useT } from "./i18n";
+import { useHostSession } from "./host-session";
 
 type Page = "menu" | "rename" | "labels" | "archive";
 
@@ -158,11 +159,13 @@ export function WorkspaceActionsModal({
 }) {
   const t = useT();
   const paseo = usePaseo();
+  const session = useHostSession();
   const toast = useToast();
   // A hook needs a ref every render; the snapshot of an unknown ref is null.
   const target = useWorkspace(reference ?? "", selectTarget, sameTarget);
   const [page, setPage] = useState<Page>("menu");
   const [busy, setBusy] = useState(false);
+  const actionRunning = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
@@ -176,6 +179,7 @@ export function WorkspaceActionsModal({
 
   // Labels already in use on this workspace's host; the SDK has no label catalog.
   const labelGroups = useWorkspaces({
+    hosts: [session.hostId],
     where: (workspace) => workspace.hostId === target?.hostId,
     groupBy: byLabel,
   });
@@ -185,7 +189,11 @@ export function WorkspaceActionsModal({
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [labelGroups, target?.labels]);
 
-  const open = reference !== null && target !== null;
+  const open = reference !== null && target !== null && reference.hostId === session.hostId &&
+    !session.readOnly && session.isCurrent();
+  useEffect(() => {
+    if (reference && !open) onClose();
+  }, [reference, open, onClose]);
   const handle = () => paseo.workspaces.ref(reference!);
   const goTo = (next: Page) => {
     setError(null);
@@ -193,14 +201,22 @@ export function WorkspaceActionsModal({
   };
 
   const run = async (action: () => Promise<unknown>, closeAfter: boolean) => {
+    if (actionRunning.current || !open) return;
+    actionRunning.current = true;
     setBusy(true);
     setError(null);
     try {
-      await action();
-      if (closeAfter) onClose();
+      await session.run(async () => {
+        if (!reference || reference.hostId !== session.hostId || !session.isCurrent()) {
+          throw new Error(t("hostScope.saveError"));
+        }
+        return action();
+      });
+      if (closeAfter && session.isCurrent()) onClose();
     } catch (failure) {
-      setError(errorText(failure));
+      if (session.isCurrent()) setError(errorText(failure));
     } finally {
+      actionRunning.current = false;
       setBusy(false);
     }
   };
@@ -397,7 +413,10 @@ export function WorkspaceActionsModal({
                 label={t("workspaceMenu.archive")}
                 tone="danger"
                 disabled={busy}
-                onPress={() => void run(() => handle().archive(), true)}
+                onPress={() => void run(async () => {
+                  const result = await handle().archive();
+                  if (result.error) throw new Error(result.error);
+                }, true)}
                 theme={theme}
               />
             </View>

@@ -1,3 +1,5 @@
+import { forScope } from "../shared/host-scope";
+import { useHostSession } from "./host-session";
 import { useSettings } from "@getpaseo/plugin/client";
 import { useCallback, useMemo, useState } from "react";
 import { type CollapseKind, EMPTY_COLLAPSE, collapseSettings } from "../shared/collapse";
@@ -31,7 +33,10 @@ export interface CollapseTargets {
  * they start collapsed.
  */
 export function useCollapse() {
-  const state = useSettings(collapseSettings);
+  const session = useHostSession();
+  const definition = useMemo(() => session.scoped
+    ? forScope(collapseSettings, session.hostId, session.readOnly) : collapseSettings, [session]);
+  const state = useSettings(definition);
   const values = state.status === "ready" ? state.values : EMPTY_COLLAPSE;
   const collapsedByDefault = values.collapsedByDefault;
   const flags = useMemo(

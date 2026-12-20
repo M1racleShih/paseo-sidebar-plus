@@ -321,7 +321,7 @@ export function GroupEditorModal({
   theme: PluginTheme;
 }) {
   const t = useT();
-  const { state, createGroup, updateGroup } = useGroups();
+  const { state, createGroup, updateGroup } = useGroups(open);
   const [draft, setDraft] = useState<GroupDraft>(EMPTY_DRAFT);
   const [emoji, setEmoji] = useState("");
   const [busy, setBusy] = useState(false);
@@ -554,7 +554,7 @@ export function GroupHeader({
   /** Shown while collapsed: the most urgent workspace status inside the group. */
   status?: WorkspaceIndicator | null;
   onToggle(): void;
-  onMenu(): void;
+  onMenu?: () => void;
   /** Long-press handling for the heading (drag arming on touch). */
   pressProps?: { onLongPress?(): void; onPressOut?(): void; delayLongPress?: number };
   theme: PluginTheme;
@@ -609,7 +609,7 @@ export function GroupHeader({
       {collapsed ? <UrgentDot indicator={status} theme={theme} /> : null}
       {/* 2px before ⋯, as between the view header buttons: the count centers under the new group button. */}
       <CountColumn count={count} theme={theme} marginRight={2 - 6} />
-      <Pressable
+      {onMenu ? <Pressable
         accessibilityRole="button"
         accessibilityLabel={t("a11y.groupActions", { name: group.name })}
         onHoverIn={() => setButtonHovered(true)}
@@ -628,7 +628,7 @@ export function GroupHeader({
         })}
       >
         <Icon name="Ellipsis" color={theme.colors.foregroundMuted} size={14} />
-      </Pressable>
+      </Pressable> : null}
     </Pressable>
   );
 }

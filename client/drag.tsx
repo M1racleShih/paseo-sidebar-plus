@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   type LayoutChangeEvent,
@@ -13,6 +13,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { swallowNextClick } from "./web";
+import { useHostSession } from "./host-session";
 
 // This plugin typechecks without the DOM library. Declare only what this module uses.
 interface DomNode {
@@ -50,6 +51,10 @@ interface Span {
 
 interface Session {
   item: DragItem;
+  hostId: string;
+  isCurrent(): boolean;
+  /** Keep the settings revision and visible order from the start of this drag. */
+  onDrop(item: DragItem, target: DropTarget): void;
   startScroll: number;
   startPointer: number;
   /** How far a stuck (sticky) heading sat below its layout slot when the drag started. */
@@ -112,6 +117,10 @@ export function useDragController({
   workspaceKeys(projectKey: string): string[];
   onDrop(item: DragItem, target: DropTarget): void;
 }) {
+  const hostSession = useHostSession();
+  const host = useRef(hostSession);
+  host.current = hostSession;
+  const alive = useRef(true);
   const scrollRef = useRef<ScrollView>(null);
   const translate = useRef(new Animated.Value(0)).current;
   const [dragging, setDragging] = useState<DragItem | null>(null);
@@ -152,9 +161,30 @@ export function useDragController({
    */
   const nodes = useRef(new Map<string, { node: DomNode; apply(y: number, height: number): void }>()).current;
 
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      const current = session.current;
+      if (current) clearInterval(current.timer);
+      session.current = null;
+      armedRef.current = false;
+      translate.setValue(0);
+      nodes.clear();
+    };
+  }, [translate, nodes]);
+
   return useMemo(() => {
+    const writable = () => alive.current && !host.current.readOnly && host.current.isCurrent();
+    const ownItem = (item: DragItem) => {
+      if (item.kind === "group" || item.kind === "subgroup") return true;
+      if (item.kind === "project") return host.current.ownsProject(item.key);
+      return host.current.ownsWorkspace(item.key) &&
+        (item.kind !== "workspace" || host.current.ownsProject(item.projectKey));
+    };
     /** Applies a layout event and, on web, keeps the node for `remeasure`. */
     const track = (key: string, event: LayoutChangeEvent, apply: (y: number, height: number) => void) => {
+      if (!alive.current) return;
       const { y, height } = event.nativeEvent.layout;
       apply(y, height);
       const node = (event.nativeEvent as unknown as { target?: unknown }).target;
@@ -300,7 +330,7 @@ export function useDragController({
 
     const update = () => {
       const s = session.current;
-      if (!s) return;
+      if (!s || !writable() || !s.isCurrent()) return;
       const delta = layout.scrollY - s.startScroll;
       translate.setValue(s.stuck + s.dy + delta);
       const next = computeTarget(s.item, s.startPointer + s.dy + delta);
@@ -312,7 +342,7 @@ export function useDragController({
 
     const autoScroll = () => {
       const s = session.current;
-      if (!s || layout.viewport <= 0) return;
+      if (!s || !writable() || !s.isCurrent() || layout.viewport <= 0) return;
       // Pointer in viewport coordinates: content position minus scroll offset.
       const pointer = s.startPointer + s.dy - s.startScroll;
       let speed = 0;
@@ -329,7 +359,7 @@ export function useDragController({
     };
 
     const start = (item: DragItem, pageY?: number) => {
-      if (session.current) return;
+      if (session.current || !writable() || !ownItem(item)) return;
       remeasure();
       const key = itemKey(item);
       const header = layout.headers.get(key) ?? 24;
@@ -350,6 +380,9 @@ export function useDragController({
       if (rect && block) stuck = Math.max(0, rect.top - block.top);
       session.current = {
         item,
+        hostId: host.current.hostId,
+        isCurrent: host.current.isCurrent,
+        onDrop: live.current.onDrop,
         startScroll: layout.scrollY,
         startPointer: itemTop(item) + stuck + grab,
         stuck,
@@ -364,6 +397,12 @@ export function useDragController({
 
     const end = (commit: boolean) => {
       const s = session.current;
+      if (!alive.current) {
+        if (s) clearInterval(s.timer);
+        session.current = null;
+        armedRef.current = false;
+        return;
+      }
       armedRef.current = false;
       setArmed(false);
       if (!s) return;
@@ -373,7 +412,9 @@ export function useDragController({
       translate.setValue(0);
       setDragging(null);
       setTarget(null);
-      if (commit && s.target) live.current.onDrop(s.item, s.target);
+      if (commit && s.target && writable() && s.isCurrent() && s.hostId === host.current.hostId && ownItem(s.item)) {
+        s.onDrop(s.item, s.target);
+      }
     };
 
     return {
@@ -383,12 +424,14 @@ export function useDragController({
       target,
       /** Lock scrolling while a touch drag is armed or running. */
       locked: armed || dragging !== null,
+      enabled: writable(),
       canStart(gesture: PanResponderGestureState): boolean {
-        if (session.current) return false;
+        if (session.current || !writable()) return false;
         if (IS_WEB) return Math.abs(gesture.dy) > MOVE_THRESHOLD || Math.abs(gesture.dx) > MOVE_THRESHOLD;
         return armedRef.current;
       },
       arm() {
+        if (!writable()) return;
         armedRef.current = true;
         setArmed(true);
       },
@@ -399,6 +442,7 @@ export function useDragController({
       },
       start,
       move(dy: number) {
+        if (!writable()) return end(false);
         if (!session.current) return;
         session.current.dy = dy;
         update();
@@ -514,7 +558,7 @@ export function useDragController({
         update();
       },
     };
-  }, [armed, dragging, target, layout, nodes, translate]);
+  }, [armed, dragging, target, layout, nodes, translate, hostSession.hostId, hostSession.readOnly, hostSession.isCurrent]);
 }
 
 export type DragController = ReturnType<typeof useDragController>;
@@ -535,6 +579,8 @@ export function DragHandle({
   onLayout?(event: LayoutChangeEvent): void;
   children: ReactNode;
 }) {
+  const session = useHostSession();
+  const enabled = !session.readOnly && session.isCurrent() && drag.enabled;
   const live = useRef({ drag, item });
   live.current = { drag, item };
   const responder = useMemo(
@@ -552,7 +598,7 @@ export function DragHandle({
   );
   return (
     <View
-      {...responder.panHandlers}
+      {...(enabled ? responder.panHandlers : undefined)}
       onLayout={(event) => {
         drag.onHeaderLayout(item)(event);
         onLayout?.(event);
@@ -567,7 +613,7 @@ export function DragHandle({
 
 /** Long-press props for a heading: on touch, long-press arms a drag; on web, drag starts on move. */
 export function dragPressProps(drag: DragController) {
-  if (IS_WEB) return {};
+  if (IS_WEB || !drag.enabled) return {};
   return { onLongPress: () => drag.arm(), onPressOut: () => drag.disarm(), delayLongPress: DRAG_LONG_PRESS_MS };
 }
 

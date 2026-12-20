@@ -19,6 +19,7 @@ import {
   HOST_COLORS,
   ROW_FIELDS,
 } from "../shared/display-settings";
+import { useHostSession } from "./host-session";
 import { useHosts } from "@getpaseo/plugin/client";
 import { type FilterKind, type Filters, UNLABELLED_KEY, hasActiveFilters } from "../shared/filters";
 import { useDisplaySettings } from "./display-settings";
@@ -800,18 +801,17 @@ export function ViewOptionsHeader({
   const [hostColorsExpanded, setHostColorsExpanded] = useState(false);
   const [open, setOpen] = useState(false);
   const { state, filters: storedFilters, setFieldPlacement, setOption, setHostColor, setOrder, toggleFilter, clearFilters } = useDisplaySettings();
-  const hosts = useHosts();
-  const disabled = state.status !== "ready";
+  const { hostId, channel } = useHostSession();
+  const hosts = useHosts().filter((host) => host.serverId === hostId);
+  const disabled = state.status !== "ready" || channel.saving !== null;
   const manualOrder = settings.grouping === "project" && settings.manualOrder;
   /** Manual is offered only where drag order exists; labels and status keep the three sorts. */
   const orderOptions: readonly Option<OrderValue>[] = settings.grouping === "project" ? ORDER_OPTIONS : SORT_OPTIONS;
   const orderValue: OrderValue = manualOrder ? "manual" : settings.sort;
-  const hostName = (serverId: string) => hosts.find((host) => host.serverId === serverId)?.label?.trim() || serverId;
   const projectName = (key: string) => filterOptions.projects.find((project) => project.key === key)?.title ?? key;
   const labelName = (key: string) =>
     key === UNLABELLED_KEY ? t("common.unlabelled") : (filterOptions.labels.find((label) => label.key === key)?.name ?? key);
   // As in Paseo: a filter shows only when it can narrow the list; the label filter also while it is set, so it can be cleared.
-  const showHostFilter = hosts.length > 1;
   const showProjectFilter = filterOptions.projects.length > 1;
   const showLabelFilter = filterOptions.labels.length > 0 || storedFilters.labels.length > 0;
   const newGroup = (
@@ -890,7 +890,6 @@ export function ViewOptionsHeader({
           >
             {t("filter.active", {
               summary: [
-                filters.hosts.length > 0 ? t("filter.hostCount", { count: filters.hosts.length }) : null,
                 filters.projects.length > 0 ? t("filter.projectCount", { count: filters.projects.length }) : null,
                 filters.labels.length > 0 ? t("filter.labelCount", { count: filters.labels.length }) : null,
               ]
@@ -922,45 +921,10 @@ export function ViewOptionsHeader({
               ))}
             </View>
           </View>
-          {showHostFilter || showProjectFilter || showLabelFilter ? (
+          {showProjectFilter || showLabelFilter ? (
             <View>
               <SectionTitle title={t("options.filter")} theme={theme} />
               <View style={{ paddingLeft: SECTION_INDENT }}>
-                {showHostFilter ? (
-                  <>
-                    <FilterDisclosure
-                      label={t("filter.host")}
-                      summary={filterSummary(filters.hosts, t("filter.allHosts"), hostName, hostCount(t))}
-                      active={filters.hosts.length > 0}
-                      expanded={expandedFilter === "hosts"}
-                      onToggle={() => toggleExpanded("hosts")}
-                      disabled={disabled}
-                      theme={theme}
-                    />
-                    {expandedFilter === "hosts" ? (
-                      <View style={{ paddingLeft: SECTION_INDENT, paddingBottom: 4 }}>
-                        <FilterChoice
-                          label={t("filter.allHosts")}
-                          selected={filters.hosts.length === 0}
-                          onPress={() => void clearFilters("hosts")}
-                          disabled={disabled}
-                          theme={theme}
-                        />
-                        {hosts.map((host) => (
-                          <FilterChoice
-                            key={host.serverId}
-                            label={hostName(host.serverId)}
-                            icon="Server"
-                            selected={filters.hosts.includes(host.serverId)}
-                            onPress={() => void toggleFilter("hosts", host.serverId)}
-                            disabled={disabled}
-                            theme={theme}
-                          />
-                        ))}
-                      </View>
-                    ) : null}
-                  </>
-                ) : null}
                 {showProjectFilter ? (
                   <>
                     <FilterDisclosure
@@ -988,7 +952,6 @@ export function ViewOptionsHeader({
                             key={project.key}
                             label={project.title}
                             icon="Folder"
-                            detail={showHostFilter ? hostName(project.hostId) : undefined}
                             selected={filters.projects.includes(project.key)}
                             onPress={() => void toggleFilter("projects", project.key)}
                             disabled={disabled}

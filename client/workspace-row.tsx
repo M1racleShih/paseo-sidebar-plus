@@ -9,6 +9,7 @@ import { type DensityMetrics, type DisplaySettings, LIST_INSET, ROW_FIELDS, type
 import { CountChip } from "./count-chip";
 import { headingNameColor } from "./group-editor";
 import { useT } from "./i18n";
+import { useHostSession } from "./host-session";
 import { useLabelFieldValues } from "./label-fields";
 import { usePullRequestFieldValues } from "./pull-request-fields";
 import { useRunningAgentCount } from "./running-agents";
@@ -149,10 +150,12 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   onMenu(reference: WorkspaceRef): void;
 }) {
   const t = useT();
+  const session = useHostSession();
   const [hovered, setHovered] = useState(false);
   // On web, hovering the nested button fires the row's hover-out, so the button tracks its own hover too.
   const [buttonHovered, setButtonHovered] = useState(false);
-  const showMenu = SHOW_MENU_ALWAYS || hovered || buttonHovered;
+  const canEdit = !session.readOnly && reference.hostId === session.hostId && session.isCurrent();
+  const showMenu = canEdit && (SHOW_MENU_ALWAYS || hovered || buttonHovered);
   const titleSource = settings.title;
   const workspace = useWorkspace(reference, (item) => ({
     label:
@@ -161,7 +164,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
         : titleSource === "branch"
           ? (item.branch ?? item.title ?? item.name)
           : (item.title ?? item.name),
-    projectKey: item.project.key,
+    projectKey: item.project?.key ?? null,
     indicator: item.indicator,
     kind: item.kind,
     additions: item.diffStat?.additions ?? 0,
@@ -194,9 +197,9 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   const listAllowed = settings.showRunningAgents && workspace !== null && !workspace.archiving;
   // Turning the count off or archiving the workspace closes its agent list.
   useEffect(() => {
-    if (listOpen && !listAllowed) setAgentListOpen(reference.key, false);
-  }, [listOpen, listAllowed, reference.key]);
-  if (!workspace) return null;
+    if (listOpen && !listAllowed) setAgentListOpen(reference, false);
+  }, [listOpen, listAllowed, reference]);
+  if (!workspace || reference.hostId !== session.hostId || !session.isCurrent()) return null;
   // While the host archives the workspace: spinner for the dot, "Archiving…" for the last activity (no running agents chip), dimmed and inert.
   const archiving = workspace.archiving;
   const paddingLeft = indent ?? (pinned ? LIST_INSET + 4 : metrics.rowIndent);
@@ -206,10 +209,10 @@ export const WorkspaceRow = memo(function WorkspaceRow({
       accessibilityLabel={t(archiving ? "a11y.archivingWorkspace" : "a11y.openWorkspace", { name: workspace.label })}
       accessibilityState={{ disabled: archiving, busy: archiving }}
       disabled={archiving}
-      onPress={() => navigation.openWorkspace(reference)}
+      onPress={() => { if (session.isCurrent()) navigation.openWorkspace(reference); }}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
-      {...pressProps}
+      {...(canEdit ? pressProps : undefined)}
       style={{
         minHeight: metrics.rowMinHeight,
         paddingVertical: metrics.rowPaddingVertical,
@@ -235,7 +238,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
           style={{
             flex: 1,
             minWidth: 0,
-            color: settings.useProjectColorForTitles
+            color: settings.useProjectColorForTitles && workspace.projectKey
               ? headingNameColor(projectAppearance(workspace.projectKey), theme, theme.colors.foreground)
               : theme.colors.foreground,
             fontSize: metrics.primaryFontSize,
@@ -249,7 +252,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
             accessibilityRole="button"
             accessibilityLabel={t("a11y.showAgents", { count: runningAgents, name: workspace.label })}
             accessibilityState={{ expanded: listOpen }}
-            onPress={() => setAgentListOpen(reference.key, !listOpen)}
+            onPress={() => setAgentListOpen(reference, !listOpen)}
             hitSlop={8}
           >
             <CountChip count={runningAgents} theme={theme} color={theme.colors.accent} />
@@ -278,29 +281,33 @@ export const WorkspaceRow = memo(function WorkspaceRow({
             {lastActivity}
           </Text>
         ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("a11y.workspaceActions", { name: workspace.label })}
-          onHoverIn={() => setButtonHovered(true)}
-          onHoverOut={() => setButtonHovered(false)}
-          onPress={() => onMenu(reference)}
-          disabled={archiving}
-          hitSlop={6}
-          style={({ pressed }) => ({
-            // Same size and right edge as the heading and view header buttons, so every ⋯ lines up.
-            width: 28,
-            height: 28,
-            marginRight: -4,
-            marginVertical: -5,
-            borderRadius: 6,
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: showMenu && !archiving ? 1 : 0,
-            backgroundColor: pressed || buttonHovered ? theme.colors.border : "transparent",
-          })}
-        >
-          <Icon name="Ellipsis" color={theme.colors.foregroundMuted} size={14} />
-        </Pressable>
+        {canEdit ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("a11y.workspaceActions", { name: workspace.label })}
+            onHoverIn={() => setButtonHovered(true)}
+            onHoverOut={() => setButtonHovered(false)}
+            onPress={() => {
+              if (session.isCurrent()) onMenu(reference);
+            }}
+            disabled={archiving}
+            hitSlop={6}
+            style={({ pressed }) => ({
+              // Same size and right edge as the heading and view header buttons, so every ⋯ lines up.
+              width: 28,
+              height: 28,
+              marginRight: -4,
+              marginVertical: -5,
+              borderRadius: 6,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: showMenu && !archiving ? 1 : 0,
+              backgroundColor: pressed || buttonHovered ? theme.colors.border : "transparent",
+            })}
+          >
+            <Icon name="Ellipsis" color={theme.colors.foregroundMuted} size={14} />
+          </Pressable>
+        ) : null}
       </View>
       <FieldLine fields={pinned ? pinnedLine2(settings) : fieldsOnLine(settings, "line2")} values={values} theme={theme} metrics={metrics} />
       <FieldLine fields={fieldsOnLine(settings, "line3")} values={values} theme={theme} metrics={metrics} />
