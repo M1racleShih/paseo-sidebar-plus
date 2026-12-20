@@ -1,4 +1,8 @@
-# Sidebar+
+# Sidebar+ (Dev) · Multi-host
+
+Switch hosts above the search box to see each host’s own groups, colors, icons and ordering. **All** shows a read-only section for each host. Your device remembers the selection when you reopen Paseo.
+
+This experimental branch is based on [Sidebar+ v0.5.2](https://github.com/finly/paseo-sidebar-plus/releases/tag/v0.5.2) and includes the [workspace title color option](https://github.com/finly/paseo-sidebar-plus/pull/39). It has been tested with Paseo 0.21.3 and 0.22.1 using Web, Linux desktop and an Android emulator. Other versions and physical phones need separate verification.
 
 **Your sidebar, organized. See every status at a glance.**
 
@@ -15,22 +19,14 @@ https://github.com/user-attachments/assets/3d32fc54-c547-4ff6-aab1-5a94cf61741d
 
 ![Sidebar+ grouped by project, with Pinned, status, pull requests, checks, and services](assets/01-hero.png)
 
-## Get started
+## Try it with existing Dev installations
 
-Requires Paseo 0.16.0 or later on the daemon and the app.
+1. Check the active installation ID on each host. Use **`sidebar-plus-dev`** on every host. The manifest defaults to `sidebar-plus`, which has separate settings. If only the standard plugin has your groups, stop and check the installation before changing anything.
+2. Back up the Dev code, installation record, settings and icons on each host. Stage the same revision on every host. Keep the original directories for rollback. Use the installation manager’s update procedure if it manages your copy.
+3. Reload the Dev plugin on each host. In the client, review the plugin permissions for each host and choose **Sidebar+ (Dev)** in **Settings > Sidebar**.
+4. Switch between two hosts, then choose **All**. Verify each layout and open a workspace from each section. Reopen the app to verify your selection.
 
-1. Turn on **Enable plugins** in **Settings > Plugins**.
-2. Install Sidebar+:
-
-   ```bash
-   paseo plugin add finly/sidebar-plus
-   ```
-
-   Or paste `finly/sidebar-plus` into **Settings > Plugins > Plugin source** and select **Install plugin**.
-
-3. Choose **Sidebar+** in **Settings > Sidebar**.
-
-You can switch back to the default sidebar in that same setting.
+An older copy can register the shared sidebar first and hide the switcher. Check the actual code revision on both hosts even if the displayed versions match. To roll back, restore the previous code under the same installation ID and reload it. Removing the plugin can delete its settings.
 
 ## Why Sidebar+
 
@@ -71,7 +67,7 @@ You can switch back to the default sidebar in that same setting.
 ## Find
 
 - **Search** by title, branch, project, label, or host. The search field can be turned off.
-- **Filters** by host, project, or label.
+- **Filters** by project or label within the selected host.
 - **Jump to current** brings the open workspace back into view.
 - **Jump to latest** brings the most recently active workspace into view.
 - **Sticky headings** on web and desktop.
@@ -99,10 +95,9 @@ You can switch back to the default sidebar in that same setting.
 
 ## Multi-host
 
-With projects on several hosts:
-
-- **Ungrouped projects** split by host.
-- **Host tags** on grouped projects, with a color per host.
+- **One host** shows its own editable layout. A device with a single host keeps the familiar layout.
+- **All** lets you search and open workspaces across hosts. Matching names and Git remotes stay separate. Choose a host before editing, sorting or archiving.
+- **Unavailable hosts** keep their place. Retry after reconnecting or checking that the same Dev build is allowed on that host.
 
 ## Your language, your theme
 
@@ -111,23 +106,27 @@ With projects on several hosts:
 
 ## What syncs
 
-- **Shared across devices:** groups and subgroups, project, workspace, and Pinned order, project and Pinned colors and icons, and display preferences.
-- **Only on this device:** filters, and collapsed groups and projects.
+- **Per host** — groups and subgroups, project, workspace and Pinned order, colors, icons and display preferences.
+- **On this device** — selected host or All, filters and collapsed sections. Search queries stay in memory for the session.
 
 ## Settings
 
-Open **Display preferences** with the sliders button to choose row fields, adjust density, or filter by host, project, or label.
+Open **Display preferences** with the sliders button to choose row fields, adjust density, or filter by project or label. Select the host above the search box.
 
 ![Display preferences](assets/04-display-preferences.png)
 
 ## Development
 
 ```bash
-npm install
+npm ci --ignore-scripts
 npm run typecheck
-paseo plugin install "$PWD" --id sidebar-plus
-paseo plugin reload sidebar-plus
+node --test tests/host-channel.test.mjs
+./scripts/package-dev.sh
 ```
+
+Use Node 24 or later and a full Git checkout. The packaging script uses Bash, Git, tar, unzip and GNU coreutils. It verifies the ZIP and Dev patch against committed plugin files and writes them to `dist/`. It does not install or reload a plugin.
+
+See the [isolated regression guide](tests/integration/README.md) for upgrade and rollback checks. The host switcher depends on authorized plugin instances sharing a client runtime and registering the sidebar dynamically. Recheck those behaviors before upgrading Paseo.
 
 ## License
 
