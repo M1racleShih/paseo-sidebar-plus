@@ -1,0 +1,122 @@
+// Test-only client entry. Copy over the locked Dev build in a disposable directory.
+import { settingsRpc, type PluginCleanup } from "@getpaseo/plugin";
+import { type PluginClientContext, useHosts, useSettings } from "@getpaseo/plugin/client";
+import { useSyncExternalStore } from "react";
+import { Pressable, Text, View } from "react-native";
+import { groupsSettings } from "./shared/groups";
+import { appearanceSettings } from "./shared/appearance";
+import { projectIconRpc } from "./shared/project-icon";
+
+type Marker = { token: symbol; name: string; color: string | null; mark: string };
+type Bus = {
+  version: 1;
+  markers: Map<string, Marker>;
+  events: Set<() => void>;
+  tick: number;
+  selected?: string;
+  owner?: symbol;
+  saving?: boolean;
+};
+const key = Symbol.for("sidebar-plus-dev.p0.v1");
+const root: typeof globalThis & { [key]?: Bus } = globalThis;
+const bus: Bus = root[key] ??= { version: 1, markers: new Map(), events: new Set(), tick: 0 };
+
+function emit() {
+  bus.tick++;
+  for (const event of [...bus.events]) event();
+}
+function subscribe(f: () => void) {
+  bus.events.add(f);
+  return () => { bus.events.delete(f); };
+}
+
+export default function contribute(client: PluginClientContext) {
+  if (bus.version !== 1) throw new Error("Wrong P0 protocol");
+  const token = Symbol();
+  let disposed = false;
+  let serverId = "";
+  let remove: PluginCleanup | undefined;
+  let unsubscribe: (() => void) | undefined;
+  let generation = 0;
+  function ViewProbe() {
+    const hosts = useHosts();
+    useSyncExternalStore(subscribe, () => bus.tick);
+    const state = useSettings(groupsSettings);
+    const appearance = useSettings(appearanceSettings);
+    const mine = bus.owner === token && bus.markers.get(serverId)?.token === token;
+    const host = hosts.find((h) => h.serverId === serverId);
+    const canEdit = mine && bus.selected === serverId && host?.status === "online" && !bus.saving;
+    return <View>
+      {[...hosts, { serverId: "all", label: "All" }].map((h) =>
+        <Pressable key={h.serverId} testID={"pick-" + h.label}
+          disabled={bus.saving || (h.serverId !== "all" && !bus.markers.has(h.serverId))}
+          onPress={() => { bus.selected = h.serverId; emit(); }}>
+          <Text>{h.label}</Text>
+        </Pressable>)}
+      {mine && bus.selected === "all" ? [...bus.markers].map(([id, m]) =>
+        <Text key={id} testID={"marker-" + m.name}>{[m.name, m.color, m.mark].join("|")}</Text>
+      ) : canEdit && state.status === "ready" && appearance.status === "ready" ? <>
+        <Text testID="mounted">{[host.label, state.values.groups[0].name, state.values.groups[0].color,
+          appearance.values.pinned.color, state.revision].join("|")}</Text>
+        <Pressable testID="recolor" onPress={async () => {
+          if (bus.saving || bus.owner !== token || bus.selected !== serverId || disposed) return;
+          bus.saving = true;
+          emit();
+          try {
+            if (await state.save({ ...state.values, groups: state.values.groups.map((g) =>
+              ({...g, color: "green" as const})) }, state.revision)) await refresh();
+          } finally { bus.saving = false; emit(); }
+        }}><Text>Recolor</Text></Pressable>
+      </> : <Text>Loading</Text>}
+    </View>;
+  }
+  function syncRegistration() {
+    if (disposed || bus.markers.get(serverId)?.token !== token) return;
+    if (bus.selected === serverId && !remove) {
+      remove = client.addSidebarView({id: "sidebar-plus", title: "Sidebar+ (Dev)", Component: ViewProbe});
+      bus.owner = token;
+      console.log("P0 registered", bus.markers.get(serverId)?.name);
+      emit();
+    } else if (remove && bus.owner !== token) {
+      const release = remove;
+      remove = undefined;
+      void release();
+      console.log("P0 released", bus.markers.get(serverId)?.name);
+    }
+  }
+  async function refresh() {
+    const request = ++generation;
+    const [g, a, {projects}] = await Promise.all([
+      client.rpc(settingsRpc("groups").read, {}), client.rpc(settingsRpc("appearance").read, {}),
+      client.paseo.projects.list(),
+    ]);
+    if (g.status !== "ready" || a.status !== "ready") throw new Error("P0 read error");
+    const group = groupsSettings.schema.parse(g.values).groups[0];
+    const pinned = appearanceSettings.schema.parse(a.values).pinned;
+    const project = projects.find((p) => p.projectIconRevision?.startsWith("automatic:"));
+    if (!project?.projectIconRevision) throw new Error("No project icon revision");
+    const { icon } = await client.rpc(projectIconRpc, {
+      projectId: project.projectId, revision: project.projectIconRevision,
+    });
+    if (!icon || disposed || generation !== request || bus.markers.get(serverId)?.token !== token) return;
+    const mark = [pinned.color, project.projectIconRevision].join("|");
+    console.log("P0 read", group.name, group.color, mark, g.revision);
+    bus.markers.set(serverId, { token, name: group.name, color: group.color, mark });
+    bus.selected ??= serverId;
+    emit();
+  }
+  void client.paseo.hosts.list().then(async ({ self }) => {
+    if (disposed) return;
+    serverId = self.serverId;
+    bus.markers.set(serverId, { token, name: "...", color: null, mark: "" });
+    unsubscribe = subscribe(syncRegistration);
+    await refresh();
+  }).catch((e) => console.error("P0", String(e)));
+  return () => {
+    disposed = true;
+    unsubscribe?.();
+    if (bus.markers.get(serverId)?.token === token) bus.markers.delete(serverId);
+    void remove?.();
+    emit();
+  };
+}

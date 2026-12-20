@@ -1,0 +1,12 @@
+#!/bin/bash
+set -eu
+test -f /lab/.isolated-sidebar-test
+case "$1" in A) port=44173;; B) port=44174;; *) exit 99;; esac
+export HOME="/lab/home-$1" PASEO_HOME="/lab/home-$1/paseo" PASEO_LISTEN="127.0.0.1:$port"
+export PASEO_WEB_UI_ENABLED=true PASEO_RELAY_ENABLED=0 PASEO_DICTATION_ENABLED=0 PASEO_VOICE_MODE_ENABLED=0
+export PASEO_CORS_ORIGINS="http://127.0.0.1:44173,http://127.0.0.1:44174,paseo://app"
+cd "$HOME"
+shift
+base=/lab
+if [[ -e "$HOME/use-upgrade" ]]; then base=/lab/next; fi
+exec node "$base/node_modules/@getpaseo/cli/dist/index.js" "$@"

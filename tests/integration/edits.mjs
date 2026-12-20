@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { hosts, plugin } from "./browser.mjs";
+import { setup, ui, button, text, choose, expectSingle, validate, beginWatch, state, doc, eventually, fixture, backup } from "./checks.mjs";
+
+const restore = backup("B");
+const watcher = beginWatch();
+const report = { before: state(), steps: [] };
+const groups = () => doc("B", "groups");
+const readGroup = (name) => groups().groups.find((g) => g.name === name);
+const trace = (label, name) => {
+  const now = state();
+  const previous = report.steps.at(-1)?.after ?? report.before;
+  assert.deepEqual(now.A, report.before.A);
+  const changed = Object.keys(now.B).filter((k) => now.B[k].hash !== previous.B[k].hash);
+  assert.deepEqual(changed, [name + ".json"], label);
+  report.steps.push({ label, changed, after: now });
+  console.log("PASS", label, "B only", name, now.B[name + ".json"].hash.slice(0, 10));
+};
+const { page, ctx, errors } = await setup();
+try {
+  await validate(page, async () => {
+    const root = ui(page);
+    const name = page.getByRole("textbox", { name: "Group name" });
+    const radio = (label) => page.getByRole("radio", { name: label, exact: true });
+    const menu = async (label, item) => {
+      await button(root, label).click();
+      await text(page, item).click();
+    };
+    await choose(page, "B", "B studio");
+    await menu("Group B studio actions", "New subgroup…");
+    await name.fill("First sub");
+    await radio("Color: teal").click();
+    await button(page.locator("#overlay-root"), "Create").click();
+    await text(root, "First sub").waitFor();
+    assert.equal(readGroup("First sub").parentId, "shared");
+    trace("new subgroup", "groups");
+    await menu("Group First sub actions", "Edit subgroup…");
+    await name.fill("Edited sub");
+    await radio("Color: purple").click();
+    await button(page, "Save").click();
+    await text(root, "Edited sub").waitFor();
+    assert.equal(readGroup("Edited sub").color, "purple");
+    trace("edit subgroup and color", "groups");
+    await menu("Project Twin actions", "Move to group…");
+    await radio("Edited sub").click();
+    await eventually(() => groups().membership[hosts.B.projectKey] === readGroup("Edited sub").id);
+    await button(root, "Collapse group Edited sub").click();
+    await text(root, "Twin workspace").waitFor({ state: "hidden" });
+    await button(root, "Expand group Edited sub").click();
+    await text(root, "Twin workspace").waitFor();
+    trace("move local project into subgroup", "groups");
+    await menu("Project Twin actions", "Edit project…");
+    await radio("Color: red").click();
+    await button(page, "Save").click();
+    await eventually(() => doc("B", "appearance").projects[hosts.B.projectKey].color === "red");
+    await eventually(async () => (await text(root, "Twin workspace").evaluate((el) => getComputedStyle(el).color)) ===
+      (await text(root, "Twin").evaluate((el) => getComputedStyle(el).color)));
+    trace("project color", "appearance");
+    await button(root, "New group").click();
+    await name.fill("Second group");
+    await button(page.locator("#overlay-root"), "Create").click();
+    await text(root, "Second group").waitFor();
+    trace("new group", "groups");
+    await text(root, "Second group").hover();
+    const source = await text(root, "Second group").boundingBox();
+    const target = await text(root, "B studio").boundingBox();
+    await page.mouse.move(source.x + 10, source.y + source.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(source.x + 12, source.y - 7, { steps: 4 });
+    await page.mouse.move(target.x + 12, target.y - 3, { steps: 18 });
+    await root.screenshot({ path: "drag.png" });
+    await page.mouse.up();
+    await eventually(() => groups().groups[0].name === "Second group");
+    trace("actual group drag", "groups");
+    await choose(page, "A", "A studio");
+    await expectSingle(page, "A");
+    assert.equal(await text(root, "Edited sub").count(), 0);
+    await choose(page, "B", "Edited sub");
+    await root.screenshot({ path: "edits.png" });
+    await menu("Group Edited sub actions", "Edit subgroup…");
+    await name.fill("Should not overwrite");
+    // Simulate a second client winning a revision race after this editor opened.
+    const concurrent = groups();
+    concurrent.groups[0].name = "External revision";
+    fixture("B", "groups", concurrent);
+    const won = state();
+    await button(page, "Save").click();
+    await root.getByText(/Could not save/).waitFor();
+    assert.deepEqual(state(), won);
+    await button(root, "Retry").click();
+    await text(root, "External revision").waitFor();
+    assert.ok(readGroup("Edited sub"));
+    assert.equal(readGroup("Should not overwrite"), undefined);
+    assert.deepEqual(state(), won);
+    assert.deepEqual(errors, []);
+    report.conflict = { preserved: true, reread: true, noAutomaticRetry: true };
+    console.log("PASS conflict preserved the newer revision, no blind retry");
+    report.changes = [...watcher.changes];
+    assert.ok(report.changes.length > 0 && report.changes.every(([key]) => key === "B"));
+    writeFileSync("edits-evidence.json", JSON.stringify(report, null, 2) + "\n");
+  });
+} finally {
+  watcher.stop();
+  await ctx.close();
+  restore();
+  plugin("B", "reload");
+}
