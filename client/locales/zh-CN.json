@@ -240,6 +240,7 @@
     "paseo": "Paseo",
     "checks": "检查",
     "rowTitle": "行标题",
+    "useProjectColorForTitles": "工作区标题使用所属项目的颜色",
     "groupBy": "分组方式",
     "textSize": "文字大小",
     "rowHeight": "行高",

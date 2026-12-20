@@ -1169,6 +1169,13 @@ export function ViewOptionsHeader({
                   theme={theme}
                 />
               </OptionRow>
+              <SwitchRow
+                label={t("options.useProjectColorForTitles")}
+                value={settings.useProjectColorForTitles}
+                onChange={(value) => void setOption("useProjectColorForTitles", value)}
+                disabled={disabled}
+                theme={theme}
+              />
               <OptionRow label={t("options.groupBy")} theme={theme}>
                 <Segmented
                   label={t("options.groupBy")}

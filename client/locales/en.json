@@ -240,6 +240,7 @@
     "paseo": "Paseo",
     "checks": "Checks",
     "rowTitle": "Row title",
+    "useProjectColorForTitles": "Use project colors for workspace titles",
     "groupBy": "Group by",
     "textSize": "Text size",
     "rowHeight": "Row height",

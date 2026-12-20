@@ -240,6 +240,7 @@
     "paseo": "Paseo",
     "checks": "Vérifications",
     "rowTitle": "Titre de ligne",
+    "useProjectColorForTitles": "Utiliser la couleur du projet pour les titres des espaces de travail",
     "groupBy": "Grouper par",
     "textSize": "Taille du texte",
     "rowHeight": "Hauteur de ligne",

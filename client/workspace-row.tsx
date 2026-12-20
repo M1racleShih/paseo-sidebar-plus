@@ -4,8 +4,10 @@ import { useWorkspace } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Fragment, memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
+import type { Appearance } from "../shared/appearance";
 import { type DensityMetrics, type DisplaySettings, LIST_INSET, ROW_FIELDS, type RowField, densityMetrics, fieldsOnLine } from "../shared/display-settings";
 import { CountChip } from "./count-chip";
+import { headingNameColor } from "./group-editor";
 import { useT } from "./i18n";
 import { useLabelFieldValues } from "./label-fields";
 import { usePullRequestFieldValues } from "./pull-request-fields";
@@ -115,6 +117,7 @@ function pinnedLine2(settings: DisplaySettings): RowField[] {
 
 export const WorkspaceRow = memo(function WorkspaceRow({
   reference,
+  projectAppearance,
   active,
   activeAgentKey = null,
   navigation,
@@ -127,6 +130,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   onMenu,
 }: {
   reference: WorkspaceRef;
+  projectAppearance(projectKey: string): Appearance;
   active: boolean;
   /** The open agent, highlighted in this row's agent list. */
   activeAgentKey?: string | null;
@@ -157,6 +161,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
         : titleSource === "branch"
           ? (item.branch ?? item.title ?? item.name)
           : (item.title ?? item.name),
+    projectKey: item.project.key,
     indicator: item.indicator,
     kind: item.kind,
     additions: item.diffStat?.additions ?? 0,
@@ -230,7 +235,9 @@ export const WorkspaceRow = memo(function WorkspaceRow({
           style={{
             flex: 1,
             minWidth: 0,
-            color: theme.colors.foreground,
+            color: settings.useProjectColorForTitles
+              ? headingNameColor(projectAppearance(workspace.projectKey), theme, theme.colors.foreground)
+              : theme.colors.foreground,
             fontSize: metrics.primaryFontSize,
             lineHeight: metrics.primaryLineHeight,
           }}

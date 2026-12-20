@@ -240,6 +240,7 @@
     "paseo": "Paseo",
     "checks": "チェック",
     "rowTitle": "行のタイトル",
+    "useProjectColorForTitles": "ワークスペースのタイトルにプロジェクトの色を使う",
     "groupBy": "グループ化",
     "textSize": "文字サイズ",
     "rowHeight": "行の高さ",

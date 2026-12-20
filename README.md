@@ -62,7 +62,7 @@ You can switch back to the default sidebar in that same setting.
 - **Diff stats**, **running services** (with ports when available), and **labels**.
 - **Running agents** per workspace, sub-agents included, on by default. Press the count to list them and open one.
 - **Last activity** time, on by default.
-- **Row title** from the workspace title, name, or branch.
+- **Row title** from the workspace title, name, or branch. In Display preferences, turn on **Use project colors for workspace titles** to match each title to its project name.
 - **Background workspaces** stay hidden unless you turn them on.
 - **Compact rows** that shrink to one line when there is nothing more to show.
 

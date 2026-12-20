@@ -240,6 +240,7 @@
     "paseo": "Paseo",
     "checks": "Comprobaciones",
     "rowTitle": "Título de fila",
+    "useProjectColorForTitles": "Usar el color del proyecto en los títulos de los espacios de trabajo",
     "groupBy": "Agrupar por",
     "textSize": "Tamaño de texto",
     "rowHeight": "Alto de fila",

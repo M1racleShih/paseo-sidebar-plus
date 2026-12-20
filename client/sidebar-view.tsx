@@ -1225,6 +1225,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
             <WorkspaceRow
               key={reference.key}
               reference={reference}
+              projectAppearance={projectAppearance}
               active={active.workspace?.key === reference.key}
               activeAgentKey={active.agent?.key ?? null}
               navigation={navigation}
@@ -1499,6 +1500,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
                               {trackRow(
                                 <WorkspaceRow
                                   reference={reference}
+                                  projectAppearance={projectAppearance}
                                   active={active.workspace?.key === reference.key}
                                   activeAgentKey={active.agent?.key ?? null}
                                   navigation={navigation}
@@ -1550,6 +1552,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
                           <WorkspaceRow
                             key={reference.key}
                             reference={reference}
+                            projectAppearance={projectAppearance}
                             active={active.workspace?.key === reference.key}
                             activeAgentKey={active.agent?.key ?? null}
                             navigation={navigation}

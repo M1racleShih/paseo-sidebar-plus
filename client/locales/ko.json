@@ -240,6 +240,7 @@
     "paseo": "Paseo",
     "checks": "검사",
     "rowTitle": "행 제목",
+    "useProjectColorForTitles": "워크스페이스 제목에 프로젝트 색상 사용",
     "groupBy": "그룹 기준",
     "textSize": "글자 크기",
     "rowHeight": "행 높이",

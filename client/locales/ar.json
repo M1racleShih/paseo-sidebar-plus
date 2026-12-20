@@ -264,6 +264,7 @@
     "paseo": "Paseo",
     "checks": "الفحوص",
     "rowTitle": "عنوان الصف",
+    "useProjectColorForTitles": "استخدام لون المشروع لعناوين مساحات العمل",
     "groupBy": "التجميع حسب",
     "textSize": "حجم النص",
     "rowHeight": "ارتفاع الصف",

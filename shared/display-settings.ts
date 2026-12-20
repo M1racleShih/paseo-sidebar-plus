@@ -145,6 +145,7 @@ export const displaySettings = defineSettings({
       })
       .default({ ...DEFAULT_FIELD_PLACEMENTS }),
     title: z.enum(TITLE_SOURCES).default("title"),
+    useProjectColorForTitles: z.boolean().default(false),
     grouping: z.enum(GROUPINGS).default("project").catch("project"),
     checksDisplay: z.enum(CHECKS_DISPLAYS).default("iconAndText"),
     // `catch`: a stored "manual" value from before Manual moved into the Order row falls back to the default.
