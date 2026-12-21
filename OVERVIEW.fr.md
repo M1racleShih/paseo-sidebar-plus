@@ -34,7 +34,8 @@ Sidebar+ est une vue de barre latérale où vous créez des groupes pour vos pro
 ## Trouver
 
 - **Recherche :** porte sur le titre, la branche, le projet, le libellé et l’hôte. Le champ de recherche peut être désactivé dans les Préférences d’affichage.
-- **Filtres :** par hôte, projet ou libellé.
+- **Hôtes :** changez d’hôte et de disposition au-dessus de la recherche. **Tous** affiche chaque hôte en lecture seule.
+- **Filtres :** par projet ou libellé sur l’hôte sélectionné.
 - **Aller à l’actuel :** ramène l’espace de travail ouvert dans la vue et déplie son groupe si nécessaire.
 - **Aller au plus récent :** ramène dans la vue l’espace de travail à l’activité la plus récente.
 - **En-têtes fixes :** gardent le groupe et le projet actuels visibles sur le web et sur ordinateur.
@@ -52,5 +53,5 @@ Sidebar+ est une vue de barre latérale où vous créez des groupes pour vos pro
 - Lorsque les icônes de projet de Paseo sont activées, lit l’image de l’icône du projet sur l’hôte : celle importée dans les paramètres du projet de Paseo, ou un fichier d’icône dans le dossier du projet.
 - Ne modifie un espace de travail (renommer, épingler, libellés, archiver) que lorsque vous choisissez cette action.
 - Les groupes, l’ordre des projets, les couleurs et icônes des en-têtes, les préférences d’affichage et l’ordre manuel des espaces de travail et des épinglés sont enregistrés dans les paramètres du plugin sur l’hôte Paseo et partagés par ses appareils.
-- Les filtres et l’état replié sont enregistrés sur chaque appareil.
+- L’hôte sélectionné, les filtres et l’état replié sont enregistrés sur chaque appareil.
 - Ne contacte aucun service en dehors de Paseo. Les liens des pull requests s’ouvrent dans votre navigateur.

@@ -34,7 +34,8 @@ Sidebar+ is a sidebar view where you create groups for your projects, or group w
 ## Find
 
 - **Search:** matches title, branch, project, label, and host. The search field can be turned off in Display preferences.
-- **Filters:** by host, project, or label.
+- **Hosts:** switch layouts above search. Select **All** to browse by host without editing.
+- **Filters:** by project or label within a host.
 - **Jump to current:** brings the open workspace back into view and expands its group if needed.
 - **Jump to latest:** brings the most recently active workspace into view.
 - **Sticky headings:** keep the current group and project in view on web and desktop.
@@ -52,5 +53,5 @@ Sidebar+ is a sidebar view where you create groups for your projects, or group w
 - With Paseo project icons on, reads the project's icon image on the host: the one uploaded in Paseo's project settings, or an icon file in the project folder.
 - Changes a workspace (rename, pin, labels, archive) only when you choose that action.
 - Groups, project order, heading colors and icons, display preferences, and manual workspace and Pinned order are saved in plugin settings on the Paseo host and shared by its devices.
-- Filters and collapsed state are saved on each device.
+- The selected host, filters, and collapsed state are saved on each device.
 - Contacts no service outside Paseo. Pull request links open in your browser.

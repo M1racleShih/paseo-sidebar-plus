@@ -34,7 +34,8 @@ O Sidebar+ é uma visualização de barra lateral em que você cria grupos para 
 ## Encontrar
 
 - **Busca:** encontra por título, branch, projeto, rótulo e host. O campo de busca pode ser desativado em Preferências de exibição.
-- **Filtros:** por host, projeto ou rótulo.
+- **Hosts:** alterne entre os layouts dos hosts acima da busca. **Todos** mostra cada host em modo somente leitura.
+- **Filtros:** por projeto ou rótulo no host selecionado.
 - **Ir para o atual:** traz de volta à vista o workspace aberto e expande o grupo dele, se necessário.
 - **Ir para o mais recente:** traz à vista o workspace com a atividade mais recente.
 - **Cabeçalhos fixos:** mantêm o grupo e o projeto atuais visíveis na web e no desktop.
@@ -52,5 +53,5 @@ O Sidebar+ é uma visualização de barra lateral em que você cria grupos para 
 - Com os ícones de projeto do Paseo ativados, lê a imagem do ícone do projeto no host: a enviada nas configurações do projeto no Paseo ou um arquivo de ícone na pasta do projeto.
 - Só altera um workspace (renomear, fixar, rótulos, arquivar) quando você escolhe essa ação.
 - Grupos, ordem dos projetos, cores e ícones dos cabeçalhos, preferências de exibição e a ordem manual dos workspaces e dos fixados ficam salvos nas configurações do plugin no host Paseo e são compartilhados pelos dispositivos dele.
-- Filtros e o estado recolhido ficam salvos em cada dispositivo.
+- O host selecionado, os filtros e o estado recolhido ficam salvos em cada dispositivo.
 - Não se comunica com nenhum serviço fora do Paseo. Os links de pull requests abrem no seu navegador.

@@ -34,7 +34,8 @@ Sidebar+ es una vista de barra lateral en la que creas grupos para tus proyectos
 ## Buscar
 
 - **Búsqueda:** coincide con título, rama, proyecto, etiqueta y host. El campo de búsqueda se puede desactivar en Preferencias de vista.
-- **Filtros:** por host, proyecto o etiqueta.
+- **Hosts:** cambia de host y de diseño encima del buscador. En **Todos** puedes consultar cada host sin editar.
+- **Filtros:** por proyecto o etiqueta en el host seleccionado.
 - **Ir al actual:** vuelve a mostrar el espacio de trabajo abierto y expande su grupo si hace falta.
 - **Ir al más reciente:** muestra el espacio de trabajo con la actividad más reciente.
 - **Encabezados fijos:** mantienen a la vista el grupo y el proyecto actuales en la web y en el escritorio.
@@ -52,5 +53,5 @@ Sidebar+ es una vista de barra lateral en la que creas grupos para tus proyectos
 - Con los iconos de proyecto de Paseo activados, lee la imagen del icono del proyecto en el host: la subida en los ajustes del proyecto de Paseo o un archivo de icono en la carpeta del proyecto.
 - Solo cambia un espacio de trabajo (renombrar, fijar, etiquetas, archivar) cuando eliges esa acción.
 - Los grupos, el orden de los proyectos, los colores e iconos de los encabezados, las preferencias de vista y el orden manual de los espacios de trabajo y de los fijados se guardan en los ajustes del plugin en el host de Paseo y los comparten sus dispositivos.
-- Los filtros y el estado contraído se guardan en cada dispositivo.
+- El host seleccionado, los filtros y el estado contraído se guardan en cada dispositivo.
 - No contacta con ningún servicio fuera de Paseo. Los enlaces de pull requests se abren en tu navegador.

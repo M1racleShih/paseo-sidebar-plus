@@ -71,7 +71,7 @@ You can switch back to the default sidebar in that same setting.
 ## Find
 
 - **Search** by title, branch, project, label, or host. The search field can be turned off.
-- **Filters** by host, project, or label.
+- **Filters** by project or label within a host.
 - **Jump to current** brings the open workspace back into view.
 - **Jump to latest** brings the most recently active workspace into view.
 - **Sticky headings** on web and desktop.
@@ -99,10 +99,12 @@ You can switch back to the default sidebar in that same setting.
 
 ## Multi-host
 
-With projects on several hosts:
+Install and allow the same version of Sidebar+ on each host under the same plugin ID. Choose a host above the search field to use its groups, icons, colors and ordering. A single host needs no switcher.
 
-- **Ungrouped projects** split by host.
-- **Host tags** on grouped projects, with a color per host.
+- **One host:** changes apply to that host only. If it disconnects, the sidebar waits for it rather than switching to another host.
+- **All:** search and open workspaces in separate sections, even when projects have the same name. Select a host heading to edit or reorder. Refresh to pick up layout changes from another device.
+
+The switcher replaces the old host filter. Multi-host views keep separate device filters and collapsed sections without overwriting the old ones. If an older plugin still provides the sidebar, update it on all hosts and reload the client.
 
 ## Your language, your theme
 
@@ -112,11 +114,11 @@ With projects on several hosts:
 ## What syncs
 
 - **Shared across devices:** groups and subgroups, project, workspace, and Pinned order, project and Pinned colors and icons, and display preferences.
-- **Only on this device:** filters, and collapsed groups and projects.
+- **Only on this device:** the selected host or All, filters, and collapsed groups and projects.
 
 ## Settings
 
-Open **Display preferences** with the sliders button to choose row fields, adjust density, or filter by host, project, or label.
+Open **Display preferences** with the sliders button to choose row fields, adjust density, or filter by project or label.
 
 ![Display preferences](assets/04-display-preferences.png)
 
@@ -125,6 +127,7 @@ Open **Display preferences** with the sliders button to choose row fields, adjus
 ```bash
 npm install
 npm run typecheck
+node --test tests/host-channel.test.mjs  # Node 24+
 paseo plugin install "$PWD" --id sidebar-plus
 paseo plugin reload sidebar-plus
 ```
