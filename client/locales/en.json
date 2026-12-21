@@ -6,6 +6,26 @@
   "header": {
     "workspaces": "Workspaces"
   },
+  "hostScope": {
+    "noProject": "No project",
+    "all": "All",
+    "switchTo": "Switch to {{name}}",
+    "showAll": "Show all workspaces by host",
+    "loading": "Loading sidebar…",
+    "offline": "This host is offline. This view will return when it reconnects.",
+    "pending": "Sidebar+ is not ready on this host. Check that both hosts use the same version and this device allows the plugin to run.",
+    "removed": "The selected host was removed. Choose another host.",
+    "readError": "Could not read this host’s sidebar settings.",
+    "deviceError": "Could not read this device’s sidebar selection.",
+    "deviceSaveError": "Could not save this device’s sidebar selection. Retry to load the saved selection.",
+    "saveError": "Could not save. Settings were reloaded. Review them before trying again.",
+    "retry": "Retry",
+    "refresh": "Refresh",
+    "readOnly": "All is a read-only view. Select a host to edit or reorder.",
+    "editHost": "Switch to {{name}} to edit",
+    "empty": "This host has no workspaces to show.",
+    "disconnected": "Disconnected"
+  },
   "common": {
     "back": "Back",
     "cancel": "Cancel",
@@ -226,7 +246,7 @@
     "projectSection": "Project",
     "display": "Display",
     "density": "Density",
-    "showHosts": "Show hosts",
+    "showHosts": "Show host icon in All",
     "hostColors": "Host colors",
     "showBackground": "Show background workspaces",
     "showLastActivity": "Show last activity",

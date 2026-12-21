@@ -155,9 +155,9 @@ export const displaySettings = defineSettings({
     openTopWorkspaceOn: z.enum(PROJECT_CLICK_ACTIONS).default("off").catch("off"),
     /** "paseo" draws Paseo's own project icon on project headings; projects without one keep their Sidebar+ icon. */
     projectIcons: z.enum(PROJECT_ICON_SOURCES).default("sidebarPlus").catch("sidebarPlus"),
-    /** With projects on several hosts: split ungrouped projects by host and tag grouped projects with their host. */
+    /** Show this host’s icon beside its name in All. The heading itself always stays visible. */
     showHosts: z.boolean().default(true),
-    /** Host tag color per host, keyed by server id; unset hosts use the accent. */
+    /** Host icon color by server id; unset hosts use the accent. */
     hostColors: z.record(z.string(), z.enum(HOST_COLORS)).default({}),
     /** The view's own search field, on by default: it filters this list in place. */
     showSearchField: z.boolean().default(true),

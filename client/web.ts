@@ -8,6 +8,8 @@ interface DomElement {
 }
 declare const window: {
   open(url: string, target: string, features: string): unknown;
+  addEventListener(type: "focus", listener: () => void): void;
+  removeEventListener(type: "focus", listener: () => void): void;
   getComputedStyle(element: DomElement): { backgroundColor: string };
   addEventListener(type: "click", listener: (event: DomEvent) => void, capture: boolean): void;
   removeEventListener(type: "click", listener: (event: DomEvent) => void, capture: boolean): void;
@@ -23,6 +25,13 @@ interface KeyEvent {
 }
 
 const IS_WEB = Platform.OS === "web";
+
+/** Electron windows may stay visible in the background, with no AppState change on return. */
+export function onWindowFocus(listener: () => void) {
+  if (!IS_WEB) return;
+  window.addEventListener("focus", listener);
+  return () => window.removeEventListener("focus", listener);
+}
 
 /** Web: run `onEscape` while `active`, so a popover or tooltip can be dismissed from the keyboard. */
 export function useEscapeKey(active: boolean, onEscape: () => void): void {

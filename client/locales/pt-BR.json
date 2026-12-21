@@ -6,6 +6,26 @@
   "header": {
     "workspaces": "Espaços de trabalho"
   },
+  "hostScope": {
+    "noProject": "Sem projeto",
+    "all": "Todos",
+    "switchTo": "Alternar para {{name}}",
+    "showAll": "Mostrar todos os espaços de trabalho por host",
+    "loading": "Carregando a barra lateral…",
+    "offline": "Este host está desconectado. Esta visualização será restaurada quando ele se reconectar.",
+    "pending": "O Sidebar+ ainda não está pronto neste host. Confira se os dois hosts usam a mesma versão e se este dispositivo permite a execução do plugin.",
+    "removed": "O host selecionado foi removido. Escolha outro host.",
+    "readError": "Não foi possível ler as configurações da barra lateral deste host.",
+    "deviceError": "Não foi possível ler a seleção da barra lateral deste dispositivo.",
+    "deviceSaveError": "Não foi possível salvar a seleção da barra lateral neste dispositivo. Tente novamente para carregar a seleção salva.",
+    "saveError": "Não foi possível salvar. As configurações foram recarregadas. Confira antes de tentar novamente.",
+    "retry": "Tentar novamente",
+    "refresh": "Atualizar",
+    "readOnly": "A visualização Todos é somente leitura. Selecione um host para editar ou reordenar.",
+    "editHost": "Alternar para {{name}} para editar",
+    "empty": "Este host não tem espaços de trabalho para mostrar.",
+    "disconnected": "Desconectado"
+  },
   "common": {
     "back": "Voltar",
     "cancel": "Cancelar",
@@ -226,7 +246,7 @@
     "projectSection": "Projeto",
     "display": "Exibição",
     "density": "Densidade",
-    "showHosts": "Mostrar hosts",
+    "showHosts": "Mostrar ícone do host em Todos",
     "hostColors": "Cores dos hosts",
     "showBackground": "Mostrar espaços em segundo plano",
     "showLastActivity": "Mostrar última atividade",

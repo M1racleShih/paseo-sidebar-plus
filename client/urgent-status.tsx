@@ -1,5 +1,6 @@
 import type { PluginTheme, PluginWorkspaceSnapshot, WorkspaceIndicator } from "@getpaseo/plugin";
 import type { WorkspaceRef } from "@getpaseo/plugin/client";
+import { useHostSession } from "./host-session";
 import { useWorkspaces } from "@getpaseo/plugin/client";
 import { useMemo } from "react";
 import { View } from "react-native";
@@ -24,7 +25,8 @@ const byIndicator = (workspace: PluginWorkspaceSnapshot) => workspace.indicator;
 
 /** Live status per workspace key, for the same workspaces the view lists. */
 export function useWorkspaceIndicators(where?: (workspace: PluginWorkspaceSnapshot) => boolean) {
-  const buckets = useWorkspaces({ where, groupBy: byIndicator });
+  const { hostId } = useHostSession();
+  const buckets = useWorkspaces({ hosts: [hostId], where, groupBy: byIndicator });
   return useMemo(() => {
     const indicators = new Map<string, WorkspaceIndicator>();
     for (const bucket of buckets) {

@@ -119,7 +119,7 @@ export function MoveProjectModal({
   theme: PluginTheme;
 }) {
   const t = useT();
-  const { state, groups, moveProject } = useGroups();
+  const { state, groups, moveProject } = useGroups(project !== null);
   const [busy, setBusy] = useState(false);
   useEffect(() => setBusy(false), [project]);
 
@@ -205,7 +205,7 @@ export function MoveGroupModal({
   theme: PluginTheme;
 }) {
   const t = useT();
-  const { state, groups, moveGroup } = useGroups();
+  const { state, groups, moveGroup } = useGroups(group !== null);
   const [busy, setBusy] = useState(false);
   useEffect(() => setBusy(false), [group]);
 

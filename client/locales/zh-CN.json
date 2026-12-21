@@ -6,6 +6,26 @@
   "header": {
     "workspaces": "工作区"
   },
+  "hostScope": {
+    "noProject": "无项目",
+    "all": "全部",
+    "switchTo": "切换到 {{name}}",
+    "showAll": "按主机查看全部工作区",
+    "loading": "正在读取侧栏…",
+    "offline": "主机已离线，重新连接后将恢复此视图。",
+    "pending": "此主机的 Sidebar+ 尚未就绪。请检查两端版本是否一致，并确认此设备已允许插件运行。",
+    "removed": "已移除所选主机，请重新选择。",
+    "readError": "无法读取此主机的侧栏设置。",
+    "deviceError": "无法读取此设备的侧栏选择。",
+    "deviceSaveError": "无法保存此设备的侧栏选择。重试将读取已保存的选择。",
+    "saveError": "未能保存。已重新读取设置，请检查后再试。",
+    "retry": "重试",
+    "refresh": "刷新",
+    "readOnly": "全部视图仅供浏览。选择主机后可编辑和排序。",
+    "editHost": "切换到 {{name}} 进行编辑",
+    "empty": "此主机没有可显示的工作区。",
+    "disconnected": "未连接"
+  },
   "common": {
     "back": "返回",
     "cancel": "取消",
@@ -226,7 +246,7 @@
     "projectSection": "项目",
     "display": "显示",
     "density": "密度",
-    "showHosts": "显示主机",
+    "showHosts": "在“全部”中显示主机图标",
     "hostColors": "主机颜色",
     "showBackground": "显示后台工作区",
     "showLastActivity": "显示最近活动",

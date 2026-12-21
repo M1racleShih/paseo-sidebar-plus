@@ -5,6 +5,7 @@ import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { Pressable, Text, View } from "react-native";
 import type { DensityMetrics } from "../shared/display-settings";
 import { useT } from "./i18n";
+import { useHostSession } from "./host-session";
 import { StatusIndicator } from "./status-indicator";
 
 type Navigation = PluginSidebarViewProps["navigation"];
@@ -14,7 +15,7 @@ type AgentFilter = (agent: PluginAgentSnapshot) => boolean;
  * Workspaces whose agent list is open. In memory only, so a reload starts with every list closed. A list
  * stays open while nothing runs, so it shows again when the next agent starts.
  */
-const openLists = new Set<string>();
+const openLists = new Map<string, string>();
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -22,17 +23,18 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function setAgentListOpen(workspaceKey: string, open: boolean): void {
+export function setAgentListOpen({ key: workspaceKey, hostId }: WorkspaceRef, open: boolean): void {
   if (openLists.has(workspaceKey) === open) return;
-  if (open) openLists.add(workspaceKey);
+  if (open) openLists.set(workspaceKey, hostId);
   else openLists.delete(workspaceKey);
   for (const listener of listeners) listener();
 }
 
-/** Closes every list, including those of rows that are not mounted (hidden by search or a folded section). */
-export function closeAgentLists(): void {
-  if (openLists.size === 0) return;
-  openLists.clear();
+/** Only this host, including rows hidden by search or a folded section. */
+export function closeAgentLists(hostId: string): void {
+  const before = openLists.size;
+  for (const [key, owner] of openLists) if (owner === hostId) openLists.delete(key);
+  if (openLists.size === before) return;
   for (const listener of listeners) listener();
 }
 
@@ -75,22 +77,25 @@ function sameItem(left: ReturnType<typeof selectItem> | null, right: ReturnType<
  */
 function useWaitsForPermission(reference: AgentRef): boolean {
   const paseo = usePaseo();
+  const session = useHostSession();
   const updatedAt = useAgent(reference, (agent) => agent.updatedAt);
   const [waits, setWaits] = useState(false);
   useEffect(() => {
     let stale = false;
+    setWaits(false);
+    if (reference.hostId !== session.hostId || !session.isCurrent()) return;
     void (async () => {
-      // Resolving the agent throws while its host is offline; the last known state stays.
+      // Offline reads fail without publishing results from an old session.
       try {
         const result = await paseo.agents.ref(reference).refresh();
-        if (!stale) setWaits((result?.agent.pendingPermissions.length ?? 0) > 0);
+        if (!stale && session.isCurrent()) setWaits((result?.agent.pendingPermissions.length ?? 0) > 0);
       } catch {}
     })();
     return () => {
       stale = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paseo, reference.key, updatedAt]);
+  }, [paseo, reference.key, updatedAt, session.hostId, session.isCurrent]);
   return waits;
 }
 
@@ -115,10 +120,12 @@ export function WorkspaceAgentList({
   /** Left edge of the row's title, so the list lines up under it. */
   inset: number;
 }) {
-  const hosts = useMemo(() => [reference.hostId], [reference.hostId]);
+  const session = useHostSession();
+  const hosts = useMemo(() => [session.hostId], [session.hostId]);
   const inWorkspace = useMemo<AgentFilter>(
-    () => (agent) => agent.workspace.key === reference.key && !agent.background && isRunning(agent),
-    [reference.key],
+    () => (agent) => agent.hostId === reference.hostId && reference.hostId === session.hostId &&
+      agent.workspace.key === reference.key && !agent.background && isRunning(agent),
+    [reference.key, reference.hostId, session.hostId],
   );
   const ids = useAgents({ hosts, where: inWorkspace })
     .map((agent) => agent.id)

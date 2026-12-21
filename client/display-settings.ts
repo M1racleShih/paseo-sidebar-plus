@@ -1,5 +1,8 @@
 import { useSettings } from "@getpaseo/plugin/client";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
+import { forScope } from "../shared/host-scope";
+import { useHostDocuments } from "./host-documents";
+import { useHostSession } from "./host-session";
 import {
   type DisplaySettings,
   type FieldPlacement,
@@ -19,10 +22,18 @@ const NO_FILTERS: Filters = filtersSchema.parse(undefined);
  * options, and the device-scoped filters with their setters.
  */
 export function useDisplaySettings() {
-  const state = useSettings(displaySettings);
-  const device = useSettings(deviceDisplaySettings);
-  useCopyDeviceToHost(displaySettings, state, device);
-  const filters = device.status === "ready" ? device.values.filters : NO_FILTERS;
+  const { display: state } = useHostDocuments();
+  const session = useHostSession();
+  const definition = useMemo(() => session.scoped
+    ? forScope(deviceDisplaySettings, session.hostId, session.readOnly) : deviceDisplaySettings, [session]);
+  const device = useSettings(definition);
+  useCopyDeviceToHost(displaySettings, state, device, ({ hostColors }) => {
+    // The old display document also contains device filters. Filters alone don't prove ownership.
+    const ids = Object.keys(hostColors);
+    return ids.length === 1 && ids[0] === session.hostId;
+  });
+  const filters = useMemo(() => device.status === "ready"
+    ? { ...device.values.filters, hosts: [] } : NO_FILTERS, [device]);
   const update = useCallback(
     (patch: (values: DisplaySettings) => DisplaySettings): Promise<boolean> => {
       if (state.status !== "ready") return Promise.resolve(false);
@@ -42,15 +53,18 @@ export function useDisplaySettings() {
   );
   const setHostColor = useCallback(
     (serverId: string, color: HostColor): Promise<boolean> =>
-      update((values) => ({ ...values, hostColors: { ...values.hostColors, [serverId]: color } })),
-    [update],
+      serverId === session.hostId
+        ? update((values) => ({ ...values, hostColors: { ...values.hostColors, [serverId]: color } }))
+        : Promise.resolve(false),
+    [update, session],
   );
   const updateFilters = useCallback(
     (patch: (current: Filters) => Filters): Promise<boolean> => {
-      if (device.status !== "ready") return Promise.resolve(false);
-      return device.save({ ...device.values, filters: patch(device.values.filters) }, device.revision);
+      if (!session.isCurrent() || session.readOnly || device.status !== "ready") return Promise.resolve(false);
+      const filters = { ...patch(device.values.filters), hosts: device.values.filters.hosts };
+      return device.save({ ...device.values, filters }, device.revision);
     },
-    [device],
+    [device, session],
   );
   /** Toggles one key in a filter's stored list (stale keys stay, as in Paseo). */
   const toggleFilter = useCallback(

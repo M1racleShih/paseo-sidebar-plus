@@ -1,9 +1,9 @@
 import type { PluginWorkspaceSnapshot, WorkspaceIndicator } from "@getpaseo/plugin";
 import type { PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { type ProjectRef, type WorkspaceRef, useHosts, useProjects, useWorkspaces } from "@getpaseo/plugin/client";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, type ScrollViewProps, Text, View } from "react-native";
 import { type DisplaySettings, LIST_INSET, type ProjectClickAction, type SortOrder, densityMetrics, displaySettings } from "../shared/display-settings";
 import {
   type Filters,
@@ -13,6 +13,8 @@ import {
   matchesSearch,
   mergeVisibleOrder,
   normalizeQuery,
+  noProjectKey,
+  projectBucket,
   resolveFilters,
 } from "../shared/filters";
 import {
@@ -36,9 +38,9 @@ import {
   GroupHeader,
   HeadingMark,
   headingNameColor,
-  hostColorValue,
 } from "./group-editor";
 import { type MessageKey, useT } from "./i18n";
+import { useHostSession } from "./host-session";
 import { useGroups } from "./groups";
 import { GroupMenuModal } from "./group-menu";
 import { MoveGroupModal, MoveProjectModal, type ProjectTarget } from "./move-project";
@@ -116,7 +118,7 @@ const STATUS_SECTIONS: readonly { readonly indicator: WorkspaceIndicator; readon
 /** Paseo's status section row order: longest-standing status last, then project, then name. */
 const byStatusTime = (a: Snapshot, b: Snapshot) =>
   byTimeDesc(a.statusEnteredAt, b.statusEnteredAt) ||
-  a.projectDisplayName.localeCompare(b.projectDisplayName) ||
+  (a.projectDisplayName ?? "").localeCompare(b.projectDisplayName ?? "") ||
   a.name.localeCompare(b.name) ||
   a.id.localeCompare(b.id);
 
@@ -135,10 +137,6 @@ const byLabelSection = (workspace: Snapshot) => {
   return [...sections].map(([key, title]) => ({ key: `label:${key}`, title }));
 };
 
-const groupByProject = (workspace: Snapshot) => ({
-  key: workspace.project.key,
-  title: workspace.projectDisplayName,
-});
 const hideBackground = (workspace: Snapshot) => !workspace.background;
 const matchNone = () => false;
 const byLabel = (workspace: Snapshot) => workspace.labels;
@@ -216,7 +214,7 @@ function HeadingButton({
 }
 
 /**
- * A project heading: collapse chevron, Sidebar+ or Paseo icon, name (tinted by its color), optional host tag, workspace count, then + (new workspace)
+ * A project heading: collapse chevron, Sidebar+ or Paseo icon, name (tinted by its color), workspace count, then + (new workspace)
  * and ⋯ (menu) buttons, always shown.
  */
 function ProjectHeader({
@@ -224,9 +222,6 @@ function ProjectHeader({
   reference,
   paseoIcon,
   appearance,
-  hostTag,
-  hostColor,
-  hostFill,
   collapsed,
   count,
   status,
@@ -248,12 +243,6 @@ function ProjectHeader({
   paseoIcon: boolean;
   /** Sidebar+ icon and color for the project; none keeps the muted default. */
   appearance: Appearance;
-  /** Host label shown after the name when projects span several hosts; null hides it. */
-  hostTag: string | null;
-  /** Host tag text, icon, and faded fill color. */
-  hostColor: string;
-  /** Draw the faded fill behind the host tag; off for the "none" color. */
-  hostFill: boolean;
   /** Directly under a group heading: less space above. */
   tight: boolean;
   collapsed: boolean;
@@ -267,7 +256,7 @@ function ProjectHeader({
   onOpenTop: (() => void) | null;
   /** Starts Paseo's new workspace flow for the project; null hides the + button. */
   onNewWorkspace: (() => void) | null;
-  onMenu(): void;
+  onMenu?: () => void;
   /** Long-press handling for the heading (drag arming on touch). */
   pressProps?: { onLongPress?(): void; onPressOut?(): void; delayLongPress?: number };
   theme: PluginSidebarViewProps["theme"];
@@ -286,7 +275,7 @@ function ProjectHeader({
       : t(collapsed ? "a11y.expandProject" : "a11y.collapseProject", { name: title });
   const foldLabel = t(collapsed ? "a11y.expandProject" : "a11y.collapseProject", { name: title });
   const chevron = <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={fontSize} />;
-  /** Everything after the chevron: mark, title, host tag, status dot, count, and the row's own buttons. */
+  /** Everything after the chevron: mark, title, status dot, count, and the row's own buttons. */
   const heading = (
     <>
       {reference ? (
@@ -307,39 +296,6 @@ function ProjectHeader({
       >
         {title}
       </Text>
-      {hostTag ? (
-        <View
-          style={{
-            flexShrink: 1,
-            maxWidth: "45%",
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 3,
-            paddingHorizontal: 5,
-            borderRadius: 4,
-            overflow: "hidden",
-          }}
-        >
-          {/* Faded fill: the host color at low opacity, behind the content. */}
-          {hostFill ? (
-            <View
-              style={{
-                position: "absolute",
-                top: 0,
-                right: 0,
-                bottom: 0,
-                left: 0,
-                backgroundColor: hostColor,
-                opacity: 0.15,
-              }}
-            />
-          ) : null}
-          <Icon name="Server" color={hostColor} size={fontSize - 3} />
-          <Text numberOfLines={1} style={{ flexShrink: 1, color: hostColor, fontSize: fontSize - 2, lineHeight }}>
-            {hostTag}
-          </Text>
-        </View>
-      ) : null}
       {collapsed ? <UrgentDot indicator={status} theme={theme} /> : null}
       <CountChip count={count} theme={theme} />
       {onNewWorkspace ? (
@@ -354,7 +310,7 @@ function ProjectHeader({
           theme={theme}
         />
       ) : null}
-      <HeadingButton
+      {onMenu ? <HeadingButton
         icon="Ellipsis"
         label={t("a11y.projectActions", { name: title })}
         visible={showActions}
@@ -363,7 +319,7 @@ function ProjectHeader({
         onPress={onMenu}
         onHoverChange={setButtonHovered}
         theme={theme}
-      />
+      /> : null}
     </>
   );
   /** Vertical padding lives on the pressables, so in On mode the title and chevron cover the full row height. */
@@ -519,7 +475,7 @@ function PinnedHeader({
   collapsed: boolean;
   count: number;
   onToggle(): void;
-  onMenu(): void;
+  onMenu?: () => void;
   theme: PluginSidebarViewProps["theme"];
   fontSize: number;
   lineHeight: number;
@@ -563,14 +519,14 @@ function PinnedHeader({
       </Text>
       {/* Same column as group counts: centered under the new group button. */}
       <CountColumn count={count} theme={theme} marginRight={2 - HEADING_GAP} />
-      <HeadingButton
+      {onMenu ? <HeadingButton
         icon="Ellipsis"
         label={t("pinned.edit")}
         visible={showActions}
         onPress={onMenu}
         onHoverChange={setButtonHovered}
         theme={theme}
-      />
+      /> : null}
     </Pressable>
   );
 }
@@ -679,14 +635,27 @@ function FilterEmptyState({ onClear, theme }: { onClear(): void; theme: PluginSi
   );
 }
 
-export function SidebarPlusView({ active, navigation, theme }: PluginSidebarViewProps) {
+/** In All, the outer view scrolls once across all partitions. */
+function ListBody({ inline, scrollRef, ...props }: ScrollViewProps & { inline: boolean; scrollRef: Ref<ScrollView> }) {
+  return inline ? <View>{props.children}</View> : <ScrollView ref={scrollRef} {...props} />;
+}
+
+export function SidebarPlusView({ active, navigation, theme, query, setQuery }: PluginSidebarViewProps & {
+  query: string;
+  setQuery(value: string): void;
+}) {
+  const session = useHostSession();
+  const { hostId, readOnly } = session;
+  const noProject = noProjectKey(hostId);
+  const groupByProject = (workspace: Snapshot) => ({
+    key: projectBucket(workspace),
+    title: workspace.projectDisplayName ?? t("hostScope.noProject"),
+  });
   const t = useT();
   const { state, filters: storedFilters, clearFilters } = useDisplaySettings();
   const settings = state.status === "ready" ? state.values : DEFAULT_SETTINGS;
-  const { groups: groupsDoc, moveProject, reorderGroup, setProjectOrder: setProjectsOrder } = useGroups();
+  const { groups: groupsDoc, moveProject, setGroupOrder, setProjectOrder: setProjectsOrder } = useGroups();
   const collapse = useCollapse();
-  /** Search query, kept in memory only (not saved). */
-  const [query, setQuery] = useState("");
   const search = normalizeQuery(query);
   const searching = search !== "";
   // Hiding the field drops its query, or the list stays filtered with no field left to clear it.
@@ -695,8 +664,8 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
   }, [settings.showSearchField]);
   // Turning the running agents count off closes every agent list, also those of rows not on screen.
   useEffect(() => {
-    if (!settings.showRunningAgents) closeAgentLists();
-  }, [settings.showRunningAgents]);
+    if (!settings.showRunningAgents) closeAgentLists(hostId);
+  }, [settings.showRunningAgents, hostId]);
   /** undefined: editor closed; null: creating; a group: editing it. */
   const [editing, setEditing] = useState<Group | null | undefined>(undefined);
   /** When creating (`editing` null): the top-level group the new group goes under, or null for a top-level group. */
@@ -719,15 +688,18 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
     pinnedAppearance,
     setProjectAppearance,
     setPinnedAppearance,
-  } = useAppearance();
+  } = useAppearance(editingAppearance !== null);
   const hosts = useHosts();
+  const hostIds = useMemo(() => [hostId], [hostId]);
+  const allProjects = useProjects({ hosts: hostIds });
+  const projectRefs = useMemo(() => new Map(allProjects.map((ref) => [ref.key, ref])), [allProjects]);
   const backgroundWhere = settings.showBackground ? undefined : hideBackground;
   const pinnedBackgroundWhere = settings.showBackground ? isPinned : isPinnedForeground;
   /** Before filters: the filter options, "were there workspaces at all", and full orders for drags made while filtered. */
-  const unfiltered = useWorkspaces({ where: backgroundWhere, orderBy: SORTERS[settings.sort], groupBy: groupByProject });
-  const unfilteredPinned = useWorkspaces({ where: pinnedBackgroundWhere, orderBy: byPinnedAt });
-  const labelGroups = useWorkspaces({ where: backgroundWhere, groupBy: byLabel });
-  /** Labels in use, deduplicated across hosts by label key. */
+  const unfiltered = useWorkspaces({ hosts: hostIds, where: backgroundWhere, orderBy: SORTERS[settings.sort], groupBy: groupByProject });
+  const unfilteredPinned = useWorkspaces({ hosts: hostIds, where: pinnedBackgroundWhere, orderBy: byPinnedAt });
+  const labelGroups = useWorkspaces({ hosts: hostIds, where: backgroundWhere, groupBy: byLabel });
+  /** Labels in use on this host, deduplicated by label key. */
   const labelOptions = useMemo(() => {
     const byKey = new Map<string, string>();
     for (const group of labelGroups) {
@@ -737,20 +709,16 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
     return [...byKey].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name));
   }, [labelGroups]);
   const { filters, projectOptions } = useMemo(() => {
-    const hostIds = new Set(hosts.map((host) => host.serverId));
-    const activeHosts = storedFilters.hosts.filter((id) => hostIds.has(id));
-    // As in Paseo, the project choices are narrowed by the host filter.
     const projectOptions: FilterOptions["projects"] = unfiltered
-      .map((project) => ({ key: String(project.key), title: project.title ?? String(project.key), hostId: project.items[0]?.hostId ?? "" }))
-      .filter((project) => activeHosts.length === 0 || activeHosts.includes(project.hostId))
+      .map((project) => ({ key: String(project.key), title: project.title ?? String(project.key), hostId }))
       .sort((a, b) => a.title.localeCompare(b.title));
     const filters: Filters = resolveFilters(storedFilters, {
-      hosts: hostIds,
+      hosts: new Set([hostId]),
       projects: new Set(projectOptions.map((project) => project.key)),
       labels: new Set(labelOptions.map((label) => label.key)),
     });
     return { filters, projectOptions };
-  }, [hosts, storedFilters, unfiltered, labelOptions]);
+  }, [hostId, storedFilters, unfiltered, labelOptions]);
   const hostLabels = useMemo(() => new Map(hosts.map((host) => [host.serverId, host.label])), [hosts]);
   const filtersActive = hasActiveFilters(filters);
   /** Filters or a search narrow the list. */
@@ -775,10 +743,10 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
     () => (matches ? (workspace: Snapshot) => pinnedBackgroundWhere(workspace) && matches(workspace) : pinnedBackgroundWhere),
     [matches, pinnedBackgroundWhere],
   );
-  const grouped = useWorkspaces({ where, orderBy: SORTERS[settings.sort], groupBy: groupByProject });
-  const pinnedByTime = useWorkspaces({ where: pinnedWhere, orderBy: byPinnedAt });
+  const grouped = useWorkspaces({ hosts: hostIds, where, orderBy: SORTERS[settings.sort], groupBy: groupByProject });
+  const pinnedByTime = useWorkspaces({ hosts: hostIds, where: pinnedWhere, orderBy: byPinnedAt });
   /** Visible workspaces by last activity; the first item is the latest one. */
-  const latestOrder = useWorkspaces({ where, orderBy: SORTERS.lastActivity, groupBy: () => "latest" });
+  const latestOrder = useWorkspaces({ hosts: hostIds, where, orderBy: SORTERS.lastActivity, groupBy: () => "latest" });
   const grouping = settings.grouping;
   const reveal = useSectionReveal(`${grouping}:${filtered}`);
   const now = useMinuteNow();
@@ -791,7 +759,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
     }),
     [filtered, grouping, settings.sectionRowLimit, settings.sectionAgeLimitDays, now],
   );
-  const activeKey = active.workspace?.key ?? null;
+  const activeKey = active.workspace?.hostId === hostId ? active.workspace.key : null;
   /** The open workspace always shows, even past a section's cap. */
   const alwaysVisible = useMemo(() => new Set(activeKey ? [activeKey] : []), [activeKey]);
   /** Collapsing a section also drops its "Show more", so it opens capped again. */
@@ -812,6 +780,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
   const { isCollapsed, toggle, pinnedCollapsed, togglePinned } = collapseControls;
   /** Status or label sections; matches nothing in project grouping. */
   const sectionGroups = useWorkspaces({
+    hosts: hostIds,
     where: grouping === "project" ? matchNone : where,
     orderBy: grouping === "status" ? byStatusTime : SORTERS[settings.sort],
     groupBy: grouping === "status" ? byStatusSection : byLabelSection,
@@ -840,8 +809,8 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
       const items = pinnedKeys.size > 0 ? ordered.filter((reference) => !pinnedKeys.has(reference.key)) : ordered;
       return items === project.items ? project : { ...project, items: [...items] };
     });
-    return searching ? all.filter((project) => project.items.length > 0) : all;
-  }, [grouped, groupsDoc.projectOrder, pinned, manualSort, workspaceOrders, searching]);
+    return all.filter((project) => project.items.length > 0 || (!searching && project.key !== noProject));
+  }, [grouped, groupsDoc.projectOrder, pinned, manualSort, workspaceOrders, searching, noProject]);
   /**
    * The rows each project shows with the cap applied. The view renders these, and drag targets use their
    * keys, so a drop index matches what is on screen rather than the full list with hidden rows mixed in.
@@ -950,21 +919,12 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
   /** Displayed projects of a top-level group, its subgroups included. */
   const allMembersOf = (groupId: string) =>
     projects.filter((project) => topGroupOfProject(groupsDoc, String(project.key))?.id === groupId);
-  /** Project keys are host-qualified, so every workspace in a project shares one host. */
-  const projectHost = (project: (typeof projects)[number]) => project.items[0]?.hostId ?? "";
-  const multiHost = settings.showHosts && new Set(projects.map(projectHost)).size > 1;
   const ungrouped =
     grouping === "project" ? projects.filter((project) => !groupOfProject(groupsDoc, String(project.key))) : [];
-  /** With several hosts, ungrouped projects cluster by host in configured order (unknown hosts last); sort is stable. */
-  if (multiHost) {
-    const order = new Map(hosts.map((host, index) => [host.serverId, index]));
-    const rank = (project: (typeof projects)[number]) => order.get(projectHost(project)) ?? Number.MAX_SAFE_INTEGER;
-    ungrouped.sort((a, b) => rank(a) - rank(b));
-  }
   /** Displayed project keys of a group (null: ungrouped). */
   const containerProjectKeys = (groupId: string | null): string[] =>
     groupId === null
-      ? ungrouped.map((project) => String(project.key))
+      ? ungrouped.map((project) => String(project.key)).filter((key) => key !== noProject)
       : projects
           .map((project) => String(project.key))
           .filter((key) => groupOfProject(groupsDoc, key)?.id === groupId);
@@ -973,7 +933,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
     const stored = new Set(groupsDoc.projectOrder);
     const fresh = sortByProjectOrder(unfiltered, groupsDoc.projectOrder, (project) => String(project.key))
       .map((project) => String(project.key))
-      .filter((key) => !stored.has(key));
+      .filter((key) => key !== noProject && !stored.has(key));
     return [...groupsDoc.projectOrder, ...fresh];
   };
   const drag = useDragController({
@@ -988,8 +948,9 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
     projectKeys: containerProjectKeys,
     workspaceKeys: (projectKey) => cappedProjects.get(projectKey)?.keys ?? [],
     onDrop: (item: DragItem, target: DropTarget) => {
+      if (readOnly || !session.isCurrent()) return;
       if (item.kind === "workspace" && target.kind === "position") {
-        // Saves the displayed order (pinned rows excluded), which also drops archived workspaces.
+        // Preserve hidden slots when a filter, a pin or the page limit hides rows.
         const keys = cappedProjects.get(item.projectKey)?.keys ?? [];
         void setProjectOrder(
           item.projectKey,
@@ -1007,7 +968,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
           groupsDoc.groups.map((group) => group.id),
           moveKey(visibleIds, item.id, target.index),
         );
-        void reorderGroup(item.id, merged.indexOf(item.id));
+        void setGroupOrder(merged);
       }
       if (item.kind === "subgroup" && target.kind === "position") {
         // The index is among the parent's visible subgroups; hidden groups keep their places.
@@ -1016,7 +977,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
           groupsDoc.groups.map((group) => group.id),
           moveKey(visibleIds, item.id, target.index),
         );
-        void reorderGroup(item.id, merged.indexOf(item.id));
+        void setGroupOrder(merged);
       }
       if (item.kind === "project" && target.kind === "position") {
         // The index is among the displayed siblings; their slots in the full order take the new order.
@@ -1163,16 +1124,11 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
       );
     return <View key={key}>{content}</View>;
   };
-  const allProjects = useProjects();
-  /** Workspace groups are keyed by the project ref key. */
-  const projectRefs = useMemo(() => new Map(allProjects.map((reference) => [reference.key, reference])), [allProjects]);
   const metrics = useMemo(() => densityMetrics(settings), [settings]);
-  const hostLabel = (hostId: string) => hostLabels.get(hostId) ?? hostId;
   const renderProject = (
     project: (typeof projects)[number],
     index: number,
     groupId: string | null,
-    showHost = false,
   ) => {
     const key = String(project.key);
     const title = project.title ?? key;
@@ -1189,16 +1145,13 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
       : null;
     const item: DragItem = { kind: "project", key, groupId };
     const projectRef = projectRefs.get(key) ?? null;
-    const rowDrag = manualSort;
+    const rowDrag = !readOnly && manualSort && key !== noProject;
     const header = (
       <ProjectHeader
         title={title}
         reference={projectRef}
         paseoIcon={settings.projectIcons === "paseo"}
         appearance={projectAppearance(key)}
-        hostTag={showHost ? hostLabel(projectHost(project)) : null}
-        hostColor={hostColorValue(settings.hostColors[projectHost(project)] ?? "accent", theme)}
-        hostFill={(settings.hostColors[projectHost(project)] ?? "accent") !== "none"}
         collapsed={collapsed}
         count={project.items.length}
         status={collapsed ? mostUrgent(project.items, indicators) : null}
@@ -1206,16 +1159,16 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
         onToggle={() => void toggle("projects", key)}
         openTopMode={settings.openTopWorkspaceOn}
         onOpenTop={onOpenTop}
-        onNewWorkspace={projectRef ? () => navigation.openProject(projectRef) : null}
-        onMenu={() => setProjectMenu({ key, title, ref: projectRef })}
-        pressProps={pressProps}
+        onNewWorkspace={projectRef && !readOnly ? () => navigation.openProject(projectRef) : null}
+        onMenu={readOnly || !projectRef ? undefined : () => setProjectMenu({ key, title, ref: projectRef })}
+        pressProps={projectRef ? pressProps : undefined}
         theme={theme}
         fontSize={metrics.primaryFontSize}
         lineHeight={metrics.primaryLineHeight}
       />
     );
     const body = collapsed ? null : project.items.length === 0 ? (
-      projectRef ? (
+      projectRef && !readOnly ? (
         <NewWorkspaceRow onPress={() => navigation.openProject(projectRef)} theme={theme} metrics={metrics} />
       ) : null
     ) : (
@@ -1271,9 +1224,11 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
         onLayout={drag.onProjectLayout(key)}
         theme={theme}
       >
-        <DragHandle drag={drag} item={item} style={drag.isDragging(item) ? undefined : sticky}>
-          {header}
-        </DragHandle>
+        {key === noProject ? header : (
+          <DragHandle drag={drag} item={item} style={drag.isDragging(item) ? undefined : sticky}>
+            {header}
+          </DragHandle>
+        )}
         {body}
       </DragBlock>
     );
@@ -1318,7 +1273,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
     const item: DragItem = { kind: "subgroup", id: subgroup.id, parentId };
     return (
       <DragBlock
-        key={`subgroup:${subgroup.id}`}
+        key={`${hostId}:subgroup:${subgroup.id}`}
         drag={drag}
         lifted={drag.isDragging(item)}
         raised={drag.containsDragged(subgroup.id)}
@@ -1333,7 +1288,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
             status={collapsed ? mostUrgent(members.flatMap((project) => project.items), indicators) : null}
             tight={index === 0}
             onToggle={() => void toggle("groups", subgroup.id)}
-            onMenu={() => setGroupMenuId(subgroup.id)}
+            onMenu={readOnly ? undefined : () => setGroupMenuId(subgroup.id)}
             pressProps={pressProps}
             theme={theme}
             fontSize={metrics.primaryFontSize}
@@ -1342,7 +1297,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
         </DragHandle>
         {collapsed ? null : members.length > 0 ? (
           <View onLayout={drag.onSubgroupBodyLayout(subgroup.id)} style={{ paddingLeft: nestIndent }}>
-            {members.map((project, memberIndex) => renderProject(project, memberIndex, subgroup.id, multiHost))}
+            {members.map((project, memberIndex) => renderProject(project, memberIndex, subgroup.id))}
           </View>
         ) : (
           emptyGroup
@@ -1359,7 +1314,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
     const item: DragItem = { kind: "group", id: group.id };
     return (
       <DragBlock
-        key={`group:${group.id}`}
+        key={`${hostId}:group:${group.id}`}
         drag={drag}
         lifted={drag.isDragging(item)}
         raised={drag.containsDragged(group.id)}
@@ -1378,7 +1333,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
             count={allMembers.length}
             status={collapsed ? mostUrgent(allMembers.flatMap((project) => project.items), indicators) : null}
             onToggle={() => void toggle("groups", group.id)}
-            onMenu={() => setGroupMenuId(group.id)}
+            onMenu={readOnly ? undefined : () => setGroupMenuId(group.id)}
             pressProps={pressProps}
             theme={theme}
             fontSize={metrics.primaryFontSize}
@@ -1389,7 +1344,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
           // Shift nested subgroups and projects so their chevron lines up with the group icon.
           <View onLayout={drag.onGroupBodyLayout(group.id)} style={{ paddingLeft: nestIndent }}>
             {subgroups.map((subgroup, index) => renderSubgroup(subgroup, group.id, index))}
-            {members.map((project, index) => renderProject(project, subgroups.length + index, group.id, multiHost))}
+            {members.map((project, index) => renderProject(project, subgroups.length + index, group.id))}
           </View>
         ) : (
           emptyGroup
@@ -1404,8 +1359,8 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
     : [];
   return (
     <WorkspaceDescriptorFeed hosts={hosts}>
-      <View style={{ flex: 1 }}>
-        <ViewOptionsHeader
+      <View style={readOnly ? undefined : { flex: 1 }}>
+        {readOnly ? null : <ViewOptionsHeader
           theme={theme}
           settings={settings}
           filters={filters}
@@ -1423,10 +1378,11 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
             reveal.resetAll();
             void collapseControls.setAllCollapsed(shownTargets, value);
           }}
-        />
-        <View ref={viewportRef} collapsable={false} style={{ flex: 1 }}>
-          <ScrollView
-            ref={drag.scrollRef}
+        />}
+        <View ref={viewportRef} collapsable={false} style={readOnly ? undefined : { flex: 1 }}>
+          <ListBody
+            inline={readOnly}
+            scrollRef={drag.scrollRef}
             style={{ flex: 1 }}
             scrollEnabled={!drag.locked}
             scrollEventThrottle={16}
@@ -1456,6 +1412,11 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
                 setListWidths((current) => (current.content === content ? current : { ...current, content }));
               }}
             />
+            {unfiltered.length === 0 && !visibleGroups.length ? (
+              <Text style={{ color: theme.colors.foregroundMuted, padding: 12, fontSize: metrics.secondaryFontSize }}>
+                {t("hostScope.empty")}
+              </Text>
+            ) : null}
             {filtered && unfiltered.length > 0 && grouped.length === 0 ? (
               <FilterEmptyState
                 onClear={() => {
@@ -1476,7 +1437,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
                     collapsed={pinnedCollapsed}
                     count={pinned.length}
                     onToggle={() => void togglePinned()}
-                    onMenu={() => setEditingAppearance({ kind: "pinned" })}
+                    onMenu={readOnly ? undefined : () => setEditingAppearance({ kind: "pinned" })}
                     theme={theme}
                     fontSize={metrics.primaryFontSize}
                     lineHeight={metrics.primaryLineHeight}
@@ -1530,7 +1491,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
               const collapsed = isCollapsed("sections", section.key);
               const capped = cappedSections.get(section.key) ?? { visible: section.items, hidden: 0 };
               return (
-                <View key={section.key}>
+                <View key={`${hostId}:${section.key}`}>
                   <View style={drag.dragging ? undefined : stickyStyle(0, surface, STICKY_SECTION_Z)}>
                     <SectionHeader
                       title={section.title}
@@ -1584,7 +1545,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
               );
             })}
             <View onLayout={drag.onUngroupedLayout} style={drag.containsDragged(null) ? { zIndex: 10 } : undefined}>
-              {ungrouped.map((project, index) => renderProject(project, index, null, multiHost))}
+              {ungrouped.map((project, index) => renderProject(project, index, null))}
               {drag.dragging?.kind === "project" && drag.dragging.groupId !== null && ungrouped.length === 0 ? (
                 // Drop zone for ungrouping when no project is ungrouped yet.
                 <View
@@ -1609,8 +1570,8 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
               ) : null}
             </View>
             <DropIndicator drag={drag} theme={theme} />
-          </ScrollView>
-          {showActiveJump || showLatestJump ? (
+          </ListBody>
+          {!readOnly && (showActiveJump || showLatestJump) ? (
             <JumpPills
               actions={[
                 ...(showActiveJump
@@ -1642,6 +1603,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
             />
           ) : null}
         </View>
+        {readOnly ? null : <>
         <GroupEditorModal
           open={editing !== undefined}
           group={editing ?? null}
@@ -1743,6 +1705,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
           theme={theme}
         />
         <WorkspaceActionsModal reference={menuFor} onClose={() => setMenuFor(null)} theme={theme} />
+        </>}
       </View>
     </WorkspaceDescriptorFeed>
   );

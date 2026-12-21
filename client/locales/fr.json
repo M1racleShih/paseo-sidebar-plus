@@ -6,6 +6,26 @@
   "header": {
     "workspaces": "Espaces de travail"
   },
+  "hostScope": {
+    "noProject": "Sans projet",
+    "all": "Tous",
+    "switchTo": "Passer à {{name}}",
+    "showAll": "Afficher tous les espaces de travail par hôte",
+    "loading": "Chargement de la barre latérale…",
+    "offline": "Cet hôte est hors ligne. Cette vue sera restaurée à sa reconnexion.",
+    "pending": "Sidebar+ n’est pas encore prêt sur cet hôte. Vérifiez que les deux hôtes utilisent la même version et que cet appareil autorise l’exécution du plugin.",
+    "removed": "L’hôte sélectionné a été supprimé. Choisissez un autre hôte.",
+    "readError": "Impossible de lire les paramètres de la barre latérale de cet hôte.",
+    "deviceError": "Impossible de lire la sélection de la barre latérale de cet appareil.",
+    "deviceSaveError": "Impossible d’enregistrer la sélection de la barre latérale sur cet appareil. Réessayez pour charger la sélection enregistrée.",
+    "saveError": "Échec de l’enregistrement. Les paramètres ont été rechargés. Vérifiez-les avant de réessayer.",
+    "retry": "Réessayer",
+    "refresh": "Actualiser",
+    "readOnly": "La vue Tous est en lecture seule. Sélectionnez un hôte pour modifier ou réordonner.",
+    "editHost": "Passer à {{name}} pour modifier",
+    "empty": "Cet hôte n’a aucun espace de travail à afficher.",
+    "disconnected": "Déconnecté"
+  },
   "common": {
     "back": "Retour",
     "cancel": "Annuler",
@@ -226,7 +246,7 @@
     "projectSection": "Projet",
     "display": "Affichage",
     "density": "Densité",
-    "showHosts": "Afficher les hôtes",
+    "showHosts": "Afficher l’icône de l’hôte dans Tous",
     "hostColors": "Couleurs des hôtes",
     "showBackground": "Afficher les espaces en arrière-plan",
     "showLastActivity": "Afficher la dernière activité",

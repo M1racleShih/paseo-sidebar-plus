@@ -1,4 +1,5 @@
 import type { PluginWorkspaceSnapshot } from "@getpaseo/plugin";
+import { useHostSession } from "./host-session";
 import { useWorkspaces } from "@getpaseo/plugin/client";
 import { useMemo } from "react";
 import type { WorkspaceActivity } from "../shared/section-cap";
@@ -8,7 +9,9 @@ import type { WorkspaceActivity } from "../shared/section-cap";
  * grouped by the two stamps, so the pairs come back without reading snapshots during render.
  */
 export function useWorkspaceActivity(where?: (workspace: PluginWorkspaceSnapshot) => boolean) {
+  const { hostId } = useHostSession();
   const buckets = useWorkspaces({
+    hosts: [hostId],
     where,
     groupBy: (workspace) => JSON.stringify([workspace.lastPromptAt, workspace.createdAt]),
   });
